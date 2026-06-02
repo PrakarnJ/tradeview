@@ -1,0 +1,133 @@
+import client from './client'
+
+export interface IntervalMeta {
+  label: string
+  valid_periods: string[]
+  default_period: string
+  ttl_seconds: number
+  intraday: boolean
+}
+
+export interface OHLCVBar {
+  time: number
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+}
+
+export interface Quote extends OHLCVBar {
+  change: number
+  change_pct: number
+}
+
+export interface SymbolResult {
+  symbol: string
+  name: string
+  market: 'US'
+}
+
+export interface IndicatorPoint {
+  time: number
+  value?: number
+  upper?: number
+  middle?: number
+  lower?: number
+  macd?: number
+  signal?: number
+  histogram?: number
+}
+
+export async function fetchOHLCV(
+  symbol: string,
+  period = '1y',
+  interval = '1d'
+): Promise<OHLCVBar[]> {
+  const res = await client.get('/api/ohlcv', { params: { symbol, period, interval } })
+  return res.data.data
+}
+
+export async function fetchIndicators(
+  symbol: string,
+  period: string,
+  interval: string,
+  indicators: string[]
+): Promise<Record<string, IndicatorPoint[]>> {
+  if (!indicators.length) return {}
+  const res = await client.get('/api/indicators', {
+    params: { symbol, period, interval, indicators: indicators.join(',') },
+  })
+  return res.data.indicators
+}
+
+export async function searchSymbols(q: string): Promise<SymbolResult[]> {
+  if (!q.trim()) return []
+  const res = await client.get('/api/search', { params: { q } })
+  return res.data.results
+}
+
+export async function fetchQuote(symbol: string): Promise<Quote | null> {
+  const res = await client.get('/api/quote', { params: { symbol } })
+  return res.data.quote
+}
+
+export async function fetchIntervalConfig(): Promise<Record<string, IntervalMeta>> {
+  const res = await client.get('/api/intervals')
+  return res.data.intervals
+}
+
+export interface Fundamentals {
+  symbol: string
+  name: string | null
+  sector: string | null
+  industry: string | null
+  description: string | null
+  employees: number | null
+  website: string | null
+  valuation: {
+    market_cap: number | null
+    enterprise_value: number | null
+    trailing_pe: number | null
+    forward_pe: number | null
+    peg_ratio: number | null
+    price_to_sales: number | null
+    price_to_book: number | null
+    ev_to_ebitda: number | null
+  }
+  profitability: {
+    gross_margin: number | null
+    operating_margin: number | null
+    net_margin: number | null
+    roe: number | null
+    roa: number | null
+    eps_ttm: number | null
+    eps_forward: number | null
+  }
+  growth: {
+    revenue_growth_yoy: number | null
+    earnings_growth_yoy: number | null
+    earnings_quarterly_growth: number | null
+  }
+  health: {
+    total_cash: number | null
+    total_debt: number | null
+    free_cash_flow: number | null
+    operating_cash_flow: number | null
+    debt_to_equity: number | null
+    current_ratio: number | null
+  }
+  market: {
+    beta: number | null
+    fifty_two_week_high: number | null
+    fifty_two_week_low: number | null
+    avg_volume: number | null
+    dividend_yield: number | null
+    payout_ratio: number | null
+  }
+}
+
+export async function fetchFundamentals(symbol: string): Promise<Fundamentals> {
+  const res = await client.get('/api/fundamentals', { params: { symbol }, timeout: 60000 })
+  return res.data
+}

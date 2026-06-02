@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react'
+import { Plus, X, Star } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
+import { fetchQuote, type Quote } from '@/api/market'
+import { useStore } from '@/store'
+import { cn } from '@/lib/utils'
+
+function formatPrice(n: number) {
+  if (n >= 1000) return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (n >= 1) return n.toFixed(2)
+  return n.toFixed(4)
+}
+
+function formatVolume(n: number) {
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B'
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M'
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K'
+  return n.toString()
+}
+
+interface WatchlistItemProps {
+  symbol: string
+  isActive: boolean
+  onSelect: () => void
+  onRemove: () => void
+}
+
+function WatchlistItem({ symbol, isActive, onSelect, onRemove }: WatchlistItemProps) {
+  const [quote, setQuote] = useState<Quote | null>(null)
+
+  useEffect(() => {
+    fetchQuote(symbol).then(setQuote).catch(() => {})
+  }, [symbol])
+
+  const changePct = quote?.change_pct ?? 0
+  const isBull = changePct >= 0
+
+  return (
+    <div
+      className={cn(
+        'group flex items-center gap-2 px-3 py-2.5 cursor-pointer transition-all duration-150 relative',
+        isActive
+          ? 'bg-surface-3 border-l-2 border-primary'
+          : 'hover:bg-surface-2 border-l-2 border-transparent'
+      )}
+      onClick={onSelect}
+    >
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-1">
+          <span className="font-bold text-xs text-foreground tracking-wide truncate">{symbol}</span>
+          {quote && (
+            <span className={cn('font-mono text-xs', isBull ? 'text-bull' : 'text-bear')}>
+              {formatPrice(quote.close)}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-1 mt-0.5">
+          {quote ? (
+            <Badge variant={isBull ? 'bull' : 'bear'} className="text-[9px]">
+              {isBull ? '+' : ''}{changePct.toFixed(2)}%
+            </Badge>
+          ) : (
+            <div className="h-4 w-12 rounded animate-shimmer" />
+          )}
+          {quote && (
+            <span className="text-[9px] text-muted-foreground font-mono">
+              V {formatVolume(quote.volume)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <button
+        onClick={(e) => { e.stopPropagation(); onRemove() }}
+        className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 p-1 rounded hover:bg-surface-3 text-muted-foreground hover:text-bear focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        aria-label="Remove from watchlist"
+      >
+        <X className="w-3 h-3" />
+      </button>
+    </div>
+  )
+}
+
+export default function Watchlist() {
+  const { watchlist, activeSymbol, setSymbol, addToWatchlist, removeFromWatchlist } = useStore()
+
+  return (
+    <TooltipProvider>
+      <div className="flex flex-col h-full bg-surface-1 border-r border-border w-56 flex-shrink-0">
+        {/* Header */}
+        <div className="flex items-center justify-between px-3 py-2.5 border-b border-border flex-shrink-0">
+          <div className="flex items-center gap-2">
+            <Star className="w-3.5 h-3.5 text-warn" />
+            <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Watchlist</span>
+          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-primary"
+                onClick={() => addToWatchlist(activeSymbol)}
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Add {activeSymbol}</TooltipContent>
+          </Tooltip>
+        </div>
+
+        {/* List */}
+        <ScrollArea className="flex-1">
+          {watchlist.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-12 px-4 text-center">
+              <Star className="w-8 h-8 text-muted-foreground/30" />
+              <p className="text-xs text-muted-foreground">Add symbols to watchlist</p>
+            </div>
+          ) : (
+            watchlist.map((symbol, i) => (
+              <div key={symbol}>
+                <WatchlistItem
+                  symbol={symbol}
+                  isActive={symbol === activeSymbol}
+                  onSelect={() => setSymbol(symbol)}
+                  onRemove={() => removeFromWatchlist(symbol)}
+                />
+                {i < watchlist.length - 1 && <Separator />}
+              </div>
+            ))
+          )}
+        </ScrollArea>
+      </div>
+    </TooltipProvider>
+  )
+}

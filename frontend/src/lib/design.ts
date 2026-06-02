@@ -1,0 +1,45 @@
+export const CHART_COLORS = {
+  background: '#080C14',
+  grid: 'rgba(30,45,64,0.6)',
+  crosshair: 'rgba(59,130,246,0.6)',
+  crosshairLabel: '#1C2333',
+  text: '#64748B',
+  border: '#1E2D40',
+  bull: '#22C55E',
+  bullWick: '#16A34A',
+  bear: '#EF4444',
+  bearWick: '#DC2626',
+  volumeBull: 'rgba(34,197,94,0.4)',
+  volumeBear: 'rgba(239,68,68,0.4)',
+} as const
+
+export const INDICATOR_COLORS = {
+  sma20: '#F59E0B',
+  sma50: '#F97316',
+  sma200: '#EF4444',
+  ema12: '#60A5FA',
+  ema26: '#818CF8',
+  bbUpper: '#A78BFA',
+  bbMiddle: '#7C3AED',
+  bbLower: '#A78BFA',
+  rsi: '#06B6D4',
+  rsiOverbought: 'rgba(239,68,68,0.4)',
+  rsiOversold: 'rgba(34,197,94,0.4)',
+  macd: '#3B82F6',
+  macdSignal: '#F97316',
+  macdHistPos: '#22C55E',
+  macdHistNeg: '#EF4444',
+  vwap: '#84CC16',
+} as const
+
+export const INDICATOR_COLOR_MAP: Record<string, string> = {
+  sma_20: INDICATOR_COLORS.sma20,
+  sma_50: INDICATOR_COLORS.sma50,
+  sma_200: INDICATOR_COLORS.sma200,
+  ema_12: INDICATOR_COLORS.ema12,
+  ema_26: INDICATOR_COLORS.ema26,
+  bbands: INDICATOR_COLORS.bbMiddle,
+  rsi: INDICATOR_COLORS.rsi,
+  macd: INDICATOR_COLORS.macd,
+  vwap: INDICATOR_COLORS.vwap,
+}

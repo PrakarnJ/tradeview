@@ -1,0 +1,88 @@
+INTERVAL_CONFIG: dict[str, dict] = {
+    "1m": {
+        "label": "1 min",
+        "valid_periods": ["1d", "5d"],
+        "default_period": "1d",
+        "ttl_seconds": 60,
+        "intraday": True,
+    },
+    "2m": {
+        "label": "2 min",
+        "valid_periods": ["1d", "5d", "1mo"],
+        "default_period": "5d",
+        "ttl_seconds": 120,
+        "intraday": True,
+    },
+    "5m": {
+        "label": "5 min",
+        "valid_periods": ["1d", "5d", "1mo"],
+        "default_period": "5d",
+        "ttl_seconds": 300,
+        "intraday": True,
+    },
+    "15m": {
+        "label": "15 min",
+        "valid_periods": ["1d", "5d", "1mo"],
+        "default_period": "1mo",
+        "ttl_seconds": 600,
+        "intraday": True,
+    },
+    "30m": {
+        "label": "30 min",
+        "valid_periods": ["1d", "5d", "1mo"],
+        "default_period": "1mo",
+        "ttl_seconds": 900,
+        "intraday": True,
+    },
+    "90m": {
+        "label": "90 min",
+        "valid_periods": ["1d", "5d", "1mo", "3mo"],
+        "default_period": "1mo",
+        "ttl_seconds": 900,
+        "intraday": True,
+    },
+    "1h": {
+        "label": "1 hour",
+        "valid_periods": ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y"],
+        "default_period": "3mo",
+        "ttl_seconds": 900,
+        "intraday": True,
+    },
+    "1d": {
+        "label": "1 day",
+        "valid_periods": ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"],
+        "default_period": "1y",
+        "ttl_seconds": 900,
+        "intraday": False,
+    },
+    "5d": {
+        "label": "5 day",
+        "valid_periods": ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"],
+        "default_period": "1y",
+        "ttl_seconds": 900,
+        "intraday": False,
+    },
+    "1wk": {
+        "label": "1 week",
+        "valid_periods": ["3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"],
+        "default_period": "2y",
+        "ttl_seconds": 900,
+        "intraday": False,
+    },
+    "1mo": {
+        "label": "1 month",
+        "valid_periods": ["1y", "2y", "5y", "10y", "ytd", "max"],
+        "default_period": "5y",
+        "ttl_seconds": 900,
+        "intraday": False,
+    },
+    "3mo": {
+        "label": "3 months",
+        "valid_periods": ["1y", "2y", "5y", "10y", "ytd", "max"],
+        "default_period": "5y",
+        "ttl_seconds": 900,
+        "intraday": False,
+    },
+}
+
+VALID_INTERVALS: frozenset[str] = frozenset(INTERVAL_CONFIG.keys())
