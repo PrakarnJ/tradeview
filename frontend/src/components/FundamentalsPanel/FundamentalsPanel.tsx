@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
-import { ExternalLink, Building2, Users, RefreshCw } from 'lucide-react'
-import { fetchFundamentals, type Fundamentals } from '@/api/market'
+import { ExternalLink, Building2, Users, RefreshCw, CalendarClock } from 'lucide-react'
+import { fetchFundamentals, fetchEarnings, type Fundamentals, type Earnings } from '@/api/market'
 import { useStore } from '@/store'
 import { cn } from '@/lib/utils'
 
@@ -92,9 +92,59 @@ function Skeleton() {
 
 // ── main component ────────────────────────────────────────────────────────────
 
+function fmtEarningsDate(iso: string | null): string {
+  if (!iso) return 'N/A'
+  try {
+    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  } catch { return iso }
+}
+
+function daysUntil(iso: string | null): number | null {
+  if (!iso) return null
+  try {
+    const diff = new Date(iso).getTime() - Date.now()
+    return Math.ceil(diff / 86400000)
+  } catch { return null }
+}
+
+function EarningsBanner({ earnings }: { earnings: Earnings | null }) {
+  if (!earnings?.earnings_date) return null
+  const days = daysUntil(earnings.earnings_date)
+  const soon = days !== null && days >= 0 && days <= 30
+
+  return (
+    <div className={cn(
+      'flex items-center gap-3 px-3 py-2 rounded-lg border text-[11px]',
+      soon ? 'bg-warn/10 border-warn/30 text-warn' : 'bg-surface-2 border-border text-muted-foreground'
+    )}>
+      <CalendarClock className="w-3.5 h-3.5 flex-shrink-0" />
+      <div className="flex items-center gap-4 flex-wrap">
+        <span>
+          <span className="font-semibold">Earnings:</span>{' '}
+          {fmtEarningsDate(earnings.earnings_date)}
+          {days !== null && days >= 0 && (
+            <span className="ml-1 font-mono">({days === 0 ? 'today' : `in ${days}d`})</span>
+          )}
+        </span>
+        {earnings.eps_estimate !== null && (
+          <span>EPS est. <span className="font-mono font-semibold">${earnings.eps_estimate.toFixed(2)}</span>
+            {earnings.eps_low !== null && earnings.eps_high !== null &&
+              <span className="text-muted-foreground"> ({earnings.eps_low.toFixed(2)}–{earnings.eps_high.toFixed(2)})</span>
+            }
+          </span>
+        )}
+        {earnings.revenue_estimate !== null && (
+          <span>Rev. est. <span className="font-mono font-semibold">{fmtLargeNum(earnings.revenue_estimate)}</span></span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function FundamentalsPanel() {
   const { activeSymbol } = useStore()
   const [data, setData] = useState<Fundamentals | null>(null)
+  const [earnings, setEarnings] = useState<Earnings | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [retryKey, setRetryKey] = useState(0)
@@ -105,8 +155,12 @@ export default function FundamentalsPanel() {
     setLoading(true)
     setError(null)
     setData(null)
-    fetchFundamentals(activeSymbol)
-      .then(setData)
+    setEarnings(null)
+    Promise.all([
+      fetchFundamentals(activeSymbol),
+      fetchEarnings(activeSymbol).catch(() => null),
+    ])
+      .then(([fundamentals, earningsData]) => { setData(fundamentals); setEarnings(earningsData) })
       .catch((e) => setError(e?.response?.data?.detail ?? 'Failed to load fundamentals'))
       .finally(() => setLoading(false))
   }, [activeSymbol, retryKey])
@@ -131,6 +185,9 @@ export default function FundamentalsPanel() {
 
   return (
     <div className="flex flex-col gap-3 p-4 overflow-y-auto h-full">
+
+      {/* Earnings banner */}
+      <EarningsBanner earnings={earnings} />
 
       {/* Header */}
       <div className="flex items-start justify-between gap-4">

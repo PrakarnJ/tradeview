@@ -1,23 +1,14 @@
-import { Search } from 'lucide-react'
+import { Search, SlidersHorizontal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { getMarketStatus } from '@/lib/market'
 
 interface TopBarProps {
   onSearchOpen: () => void
+  onScreenerOpen: () => void
 }
 
-function getMarketStatus() {
-  const now = new Date()
-  const utcHour = now.getUTCHours()
-  const utcMin = now.getUTCMinutes()
-  const utcDay = now.getUTCDay()
-  const totalMin = utcHour * 60 + utcMin
-  // NYSE: 14:30–21:00 UTC, Mon–Fri
-  const isOpen = utcDay >= 1 && utcDay <= 5 && totalMin >= 870 && totalMin < 1260
-  return isOpen
-}
-
-export default function TopBar({ onSearchOpen }: TopBarProps) {
+export default function TopBar({ onSearchOpen, onScreenerOpen }: TopBarProps) {
   const isOpen = getMarketStatus()
 
   return (
@@ -43,10 +34,21 @@ export default function TopBar({ onSearchOpen }: TopBarProps) {
         </kbd>
       </Button>
 
-      {/* Market status */}
-      <Badge variant={isOpen ? 'open' : 'closed'}>
-        {isOpen ? '● MARKET OPEN' : '○ MARKET CLOSED'}
-      </Badge>
+      {/* Right controls */}
+      <div className="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          onClick={onScreenerOpen}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          Screener
+        </Button>
+        <Badge variant={isOpen ? 'open' : 'closed'}>
+          {isOpen ? '● MARKET OPEN' : '○ MARKET CLOSED'}
+        </Badge>
+      </div>
     </header>
   )
 }

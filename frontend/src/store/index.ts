@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { IntervalMeta } from '@/api/market'
+import type { IntervalMeta, OHLCVBar } from '@/api/market'
 
 export interface IndicatorParams {
   period?: number
@@ -17,7 +17,11 @@ interface AppState {
   watchlist: string[]
   activeIndicators: Record<string, IndicatorParams>
   indicatorColors: Record<string, string>
+  symbolLayouts: Record<string, Record<string, IndicatorParams>>   // per-symbol saved indicators
   intervalConfig: Record<string, IntervalMeta> | null
+
+  crosshairBar: OHLCVBar | null
+  setCrosshairBar: (bar: OHLCVBar | null) => void
 
   // Fibonacci — retracement (2-point) and extension (3-point) are independent
   fibRetracementEnabled: boolean
@@ -33,7 +37,6 @@ interface AppState {
   addToWatchlist: (symbol: string) => void
   removeFromWatchlist: (symbol: string) => void
   toggleIndicator: (name: string, params?: IndicatorParams) => void
-  updateIndicatorParams: (name: string, params: IndicatorParams) => void
   setIndicatorColor: (id: string, color: string) => void
   setIntervalConfig: (config: Record<string, IntervalMeta>) => void
 
@@ -49,10 +52,14 @@ export const useStore = create<AppState>()(
       activeSymbol: 'AAPL',
       period: '1y',
       interval: '1d',
-      watchlist: ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "BRK-B", "LLY", "JPM", "V", "UNH", "XOM", "WMT", "MA", "COST", "PG", "JNJ", "ABBV", "MRK", "ABT", "TMO", "ADBE", "INTU", "NOW", "IBM", "ACN", "CSCO", "QCOM", "TXN", "AMD", "MU", "TSM", "ASML", "AMAT", "LRCX", "KLAC", "ADI", "ARM", "MRVL", "INTC", "NFLX", "CRM", "ORCL", "PANW", "CRWD", "SNOW", "PLTR", "DDOG", "WDAY", "FTNT", "NET", "ZS", "HUBS", "TTD", "TEAM", "RBLX", "SQ", "PYPL", "COIN", "HOOD", "ABNB", "DASH", "UBER", "LYFT", "SPOT", "ETSY", "EBAY", "ZM", "MS", "GS", "BAC", "WFC", "C", "USB", "PNC", "COF", "AXP", "BLK", "SCHW", "PGR", "CB", "AIG", "MET", "PRU", "AFL", "MMC", "AON", "VRTX", "REGN", "AMGN", "GILD", "BIIB", "MRNA", "MDT", "SYK", "BSX", "ISRG", "HCA", "CI", "CVS", "HUM", "IDXX", "IQV", "KO", "PEP", "MCD", "SBUX", "CMG", "YUM", "DPZ", "NKE", "LULU", "EL", "ULTA", "HD", "LOW", "TGT", "KR", "TJX", "ROST", "DIS", "CMCSA", "CHTR", "EA", "TTWO", "MAR", "HLT", "DAL", "UAL", "LUV", "RCL", "CCL", "BA", "CAT", "LMT", "NOC", "GD", "RTX", "HON", "GE", "DE", "ETN", "ITW", "DHR", "EMR", "CMI", "MMM", "UPS", "FDX", "UNP", "CSX", "NSC", "F", "GM", "RIVN", "RKLB", "CVX", "COP", "EOG", "OXY", "DVN", "MPC", "VLO", "PSX", "HAL", "SLB", "KMI", "OKE", "WMB", "NEE", "DUK", "SO", "AEP", "EXC", "D", "SRE", "XEL", "AMT", "PLD", "EQIX", "SPG", "O", "CCI", "DLR", "PSA", "FCX", "NEM", "NUE", "SHW", "LIN", "APD", "DD", "DOW", "TMUS", "T", "VZ", "PFE", "WBD", "PARA"],
+      watchlist: ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "BRK-B", "LLY", "JPM", "V", "UNH", "XOM", "WMT", "MA", "COST", "PG", "JNJ", "ABBV", "MRK", "ABT", "TMO", "ADBE", "INTU", "NOW", "IBM", "ACN", "CSCO", "QCOM", "TXN", "AMD", "MU", "TSM", "ASML", "AMAT", "LRCX", "KLAC", "ADI", "ARM", "MRVL", "INTC", "NFLX", "CRM", "ORCL", "PANW", "CRWD", "SNOW", "PLTR", "DDOG", "WDAY", "FTNT", "NET", "ZS", "HUBS", "TTD", "TEAM", "RBLX", "SQ", "PYPL", "COIN", "HOOD", "ABNB", "DASH", "UBER", "LYFT", "SPOT", "ETSY", "EBAY", "ZM", "MS", "GS", "BAC", "WFC", "C", "USB", "PNC", "COF", "AXP", "BLK", "SCHW", "PGR", "CB", "AIG", "MET", "PRU", "AFL", "MMC", "AON", "VRTX", "REGN", "AMGN", "GILD", "BIIB", "MRNA", "MDT", "SYK", "BSX", "ISRG", "HCA", "CI", "CVS", "HUM", "IDXX", "IQV", "KO", "PEP", "MCD", "SBUX", "CMG", "YUM", "DPZ", "NKE", "LULU", "EL", "ULTA", "HD", "LOW", "TGT", "KR", "TJX", "ROST", "DIS", "CMCSA", "CHTR", "EA", "TTWO", "MAR", "HLT", "DAL", "UAL", "LUV", "RCL", "CCL", "BA", "CAT", "LMT", "NOC", "GD", "RTX", "HON", "GE", "DE", "ETN", "ITW", "DHR", "EMR", "CMI", "MMM", "UPS", "FDX", "UNP", "CSX", "NSC", "F", "GM", "RIVN", "RKLB", "CVX", "COP", "EOG", "OXY", "DVN", "MPC", "VLO", "PSX", "HAL", "SLB", "KMI", "OKE", "WMB", "NEE", "DUK", "SO", "AEP", "EXC", "D", "SRE", "XEL", "AMT", "PLD", "EQIX", "SPG", "O", "CCI", "DLR", "PSA", "FCX", "NEM", "NUE", "SHW", "LIN", "APD", "DD", "DOW", "TMUS", "T", "VZ", "PFE", "WBD"],
       activeIndicators: {},
       indicatorColors: {},
+      symbolLayouts: {},
       intervalConfig: null,
+
+      crosshairBar: null,
+      setCrosshairBar: (bar) => set({ crosshairBar: bar }),
 
       fibRetracementEnabled: false,
       fibRetracementPoints: null,
@@ -61,7 +68,20 @@ export const useStore = create<AppState>()(
       fibDrawingTool: null,
       fibPendingPoints: [],
 
-      setSymbol: (symbol) => set({ activeSymbol: symbol }),
+      setSymbol: (symbol) => {
+        const { activeSymbol, activeIndicators, symbolLayouts } = get()
+        if (symbol === activeSymbol) return
+        set({
+          activeSymbol: symbol,
+          // Save current symbol's indicators, restore new symbol's (or empty)
+          symbolLayouts: { ...symbolLayouts, [activeSymbol]: activeIndicators },
+          activeIndicators: symbolLayouts[symbol] ?? {},
+          // Clear Fibonacci state when switching symbols
+          fibRetracementEnabled: false, fibRetracementPoints: null,
+          fibExtensionEnabled: false,   fibExtensionPoints: null,
+          fibDrawingTool: null,          fibPendingPoints: [],
+        })
+      },
 
       setInterval: (interval) => {
         const { period, intervalConfig } = get()
@@ -93,13 +113,6 @@ export const useStore = create<AppState>()(
           delete next[name]
           set({ activeIndicators: next })
         } else {
-          set({ activeIndicators: { ...activeIndicators, [name]: params } })
-        }
-      },
-
-      updateIndicatorParams: (name, params) => {
-        const { activeIndicators } = get()
-        if (name in activeIndicators) {
           set({ activeIndicators: { ...activeIndicators, [name]: params } })
         }
       },
@@ -143,19 +156,22 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'tradeview-store',
-      version: 1,
-      migrate: (persisted: unknown) => {
-        const s = persisted as { watchlist?: string[]; activeIndicators?: Record<string, unknown>; indicatorColors?: Record<string, string> }
+      version: 2,
+      migrate: (persisted: unknown, version: number) => {
+        const s = persisted as { watchlist?: string[]; activeIndicators?: Record<string, unknown>; indicatorColors?: Record<string, string>; symbolLayouts?: Record<string, unknown> }
         const NON_US = /\.(BK|L|T|HK|SS|SZ|NS|BO|AX|TO|V)$|-USD$|-EUR$|-GBP$/i
         return {
           ...s,
           watchlist: (s.watchlist ?? []).filter((sym: string) => !NON_US.test(sym)),
+          // v1 → v2: seed symbolLayouts
+          symbolLayouts: version < 2 ? {} : (s.symbolLayouts ?? {}),
         }
       },
       partialize: (state) => ({
         watchlist: state.watchlist,
         activeIndicators: state.activeIndicators,
         indicatorColors: state.indicatorColors,
+        symbolLayouts: state.symbolLayouts,
       }),
     }
   )

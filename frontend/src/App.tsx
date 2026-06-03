@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { BarChart2 } from 'lucide-react'
+import { BarChart2, Download, SlidersHorizontal } from 'lucide-react'
 import TopBar from '@/components/TopBar/TopBar'
 import Watchlist from '@/components/Watchlist/Watchlist'
 import SymbolInfo from '@/components/SymbolInfo/SymbolInfo'
@@ -8,18 +8,40 @@ import Chart from '@/components/Chart/Chart'
 import SearchBar from '@/components/SearchBar/SearchBar'
 import IndicatorPanel from '@/components/IndicatorPanel/IndicatorPanel'
 import FundamentalsPanel from '@/components/FundamentalsPanel/FundamentalsPanel'
+import NewsPanel from '@/components/NewsPanel/NewsPanel'
+import Screener from '@/components/Screener/Screener'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toaster'
 import { useStore } from '@/store'
-import { fetchIntervalConfig } from '@/api/market'
+import { fetchIntervalConfig, fetchOHLCV } from '@/api/market'
 import { cn } from '@/lib/utils'
+
+type Tab = 'chart' | 'details' | 'news'
+
+async function downloadCSV(symbol: string, period: string, interval: string) {
+  const bars = await fetchOHLCV(symbol, period, interval)
+  if (!bars.length) return
+  const header = 'Date,Open,High,Low,Close,Volume'
+  const rows = bars.map((b) => {
+    const date = new Date(b.time * 1000).toISOString().split('T')[0]
+    return `${date},${b.open},${b.high},${b.low},${b.close},${b.volume}`
+  })
+  const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${symbol}_${interval}_${period}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 export default function App() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [indicatorOpen, setIndicatorOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState<'chart' | 'details'>('chart')
-  const setIntervalConfig = useStore((s) => s.setIntervalConfig)
+  const [screenerOpen, setScreenerOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState<Tab>('chart')
+  const { activeSymbol, period, interval, setIntervalConfig } = useStore()
 
   useEffect(() => {
     fetchIntervalConfig().then(setIntervalConfig).catch(console.error)
@@ -39,7 +61,7 @@ export default function App() {
   return (
     <TooltipProvider>
       <div className="flex flex-col h-screen w-screen bg-background overflow-hidden">
-        <TopBar onSearchOpen={() => setSearchOpen(true)} />
+        <TopBar onSearchOpen={() => setSearchOpen(true)} onScreenerOpen={() => setScreenerOpen(true)} />
 
         <div className="flex flex-1 overflow-hidden">
           <Watchlist />
@@ -47,13 +69,14 @@ export default function App() {
           <div className="flex flex-col flex-1 overflow-hidden">
             <SymbolInfo />
 
+            {/* Toolbar */}
             <div className="flex items-center justify-between px-4 h-10 bg-surface-1 border-b border-border flex-shrink-0">
               <div className="flex items-center gap-1">
-                <TimeframeSelector />
+                {activeTab === 'chart' && <TimeframeSelector />}
               </div>
               <div className="flex items-center gap-1">
-                {/* Chart / Details tabs */}
-                {(['chart', 'details'] as const).map((tab) => (
+                {/* Tabs */}
+                {(['chart', 'details', 'news'] as Tab[]).map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
@@ -67,27 +90,48 @@ export default function App() {
                     {tab}
                   </button>
                 ))}
+
                 <div className="w-px h-4 bg-border mx-1" />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-2 text-xs text-muted-foreground hover:text-foreground"
-                  onClick={() => setIndicatorOpen(true)}
-                >
-                  <BarChart2 className="w-3.5 h-3.5" />
-                  Indicators
-                </Button>
+
+                {/* Chart-only controls */}
+                {activeTab === 'chart' && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="gap-2 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => setIndicatorOpen(true)}
+                    >
+                      <BarChart2 className="w-3.5 h-3.5" />
+                      Indicators
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => downloadCSV(activeSymbol, period, interval)}
+                      title={`Export ${activeSymbol} OHLCV as CSV`}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
 
+            {/* Content */}
             <div className="flex-1 overflow-hidden">
-              {activeTab === 'chart' ? <Chart /> : <FundamentalsPanel />}
+              {activeTab === 'chart'   && <Chart />}
+              {activeTab === 'details' && <FundamentalsPanel />}
+              {activeTab === 'news'    && <NewsPanel />}
             </div>
           </div>
         </div>
 
         <SearchBar open={searchOpen} onClose={() => setSearchOpen(false)} />
         <IndicatorPanel open={indicatorOpen} onClose={() => setIndicatorOpen(false)} />
+        <Screener open={screenerOpen} onClose={() => setScreenerOpen(false)} />
         <Toaster />
       </div>
     </TooltipProvider>

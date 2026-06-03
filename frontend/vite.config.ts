@@ -5,7 +5,8 @@ import path from 'path'
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 8080,
+    port: 7070,
+    strictPort: false,
   },
   resolve: {
     alias: {

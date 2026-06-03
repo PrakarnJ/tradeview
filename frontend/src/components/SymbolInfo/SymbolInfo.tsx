@@ -28,7 +28,7 @@ function Divider() {
 }
 
 export default function SymbolInfo() {
-  const { activeSymbol } = useStore()
+  const { activeSymbol, crosshairBar } = useStore()
   const [bar, setBar] = useState<OHLCVBar | null>(null)
   const [prev, setPrev] = useState<OHLCVBar | null>(null)
   const [loading, setLoading] = useState(true)
@@ -44,7 +44,12 @@ export default function SymbolInfo() {
       .finally(() => setLoading(false))
   }, [activeSymbol])
 
-  const changePct = bar && prev ? ((bar.close - prev.close) / prev.close) * 100 : 0
+  // When crosshair is active use hovered bar; intraday % = (close - open) / open
+  // When crosshair is absent use last bar with day-over-day % vs previous close
+  const displayBar = crosshairBar ?? bar
+  const changePct = crosshairBar
+    ? ((crosshairBar.close - crosshairBar.open) / crosshairBar.open) * 100
+    : bar && prev ? ((bar.close - prev.close) / prev.close) * 100 : 0
   const isBull = changePct >= 0
 
   return (
@@ -55,7 +60,7 @@ export default function SymbolInfo() {
             <div key={i} className="h-4 w-16 rounded animate-shimmer" />
           ))}
         </div>
-      ) : bar ? (
+      ) : displayBar ? (
         <>
           <Badge variant="US">US</Badge>
           <span className="font-bold text-sm text-foreground tracking-wide flex-shrink-0">{activeSymbol}</span>
@@ -64,23 +69,23 @@ export default function SymbolInfo() {
 
           <span className="flex-shrink-0">
             <Label>O</Label>
-            <span className="font-mono text-xs text-foreground">{fmt(bar.open)}</span>
+            <span className="font-mono text-xs text-foreground">{fmt(displayBar.open)}</span>
           </span>
           <span className="flex-shrink-0">
             <Label>H</Label>
-            <span className="font-mono text-xs text-bull">{fmt(bar.high)}</span>
+            <span className="font-mono text-xs text-bull">{fmt(displayBar.high)}</span>
           </span>
           <span className="flex-shrink-0">
             <Label>L</Label>
-            <span className="font-mono text-xs text-bear">{fmt(bar.low)}</span>
+            <span className="font-mono text-xs text-bear">{fmt(displayBar.low)}</span>
           </span>
           <span className="flex-shrink-0">
             <Label>C</Label>
-            <span className={cn('font-mono text-xs', isBull ? 'text-bull' : 'text-bear')}>{fmt(bar.close)}</span>
+            <span className={cn('font-mono text-xs', isBull ? 'text-bull' : 'text-bear')}>{fmt(displayBar.close)}</span>
           </span>
           <span className="flex-shrink-0">
             <Label>V</Label>
-            <span className="font-mono text-xs text-foreground">{fmtVol(bar.volume)}</span>
+            <span className="font-mono text-xs text-foreground">{fmtVol(displayBar.volume)}</span>
           </span>
 
           <Divider />
@@ -88,6 +93,10 @@ export default function SymbolInfo() {
           <Badge variant={isBull ? 'bull' : 'bear'}>
             {isBull ? '+' : ''}{changePct.toFixed(2)}%
           </Badge>
+
+          {crosshairBar && (
+            <span className="text-[9px] text-muted-foreground ml-1 flex-shrink-0">intraday</span>
+          )}
         </>
       ) : (
         <span className="text-xs text-muted-foreground">No data for {activeSymbol}</span>

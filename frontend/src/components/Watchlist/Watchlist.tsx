@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, X, Star } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,10 @@ import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { fetchQuote, type Quote } from '@/api/market'
 import { useStore } from '@/store'
+import { getMarketStatus } from '@/lib/market'
 import { cn } from '@/lib/utils'
+
+const POLL_INTERVAL = 15_000
 
 function formatPrice(n: number) {
   if (n >= 1000) return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -31,16 +34,36 @@ interface WatchlistItemProps {
 
 function WatchlistItem({ symbol, isActive, onSelect, onRemove }: WatchlistItemProps) {
   const [quote, setQuote] = useState<Quote | null>(null)
+  const itemRef = useRef<HTMLDivElement>(null)
 
+  // Initial fetch
   useEffect(() => {
     fetchQuote(symbol).then(setQuote).catch(() => {})
   }, [symbol])
+
+  // Poll every 15s during market hours
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (getMarketStatus()) {
+        fetchQuote(symbol).then(setQuote).catch(() => {})
+      }
+    }, POLL_INTERVAL)
+    return () => clearInterval(id)
+  }, [symbol])
+
+  // Scroll into view when this item becomes active (e.g. keyboard nav)
+  useEffect(() => {
+    if (isActive) {
+      itemRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [isActive])
 
   const changePct = quote?.change_pct ?? 0
   const isBull = changePct >= 0
 
   return (
     <div
+      ref={itemRef}
       className={cn(
         'group flex items-center gap-2 px-3 py-2.5 cursor-pointer transition-all duration-150 relative',
         isActive
@@ -87,6 +110,21 @@ function WatchlistItem({ symbol, isActive, onSelect, onRemove }: WatchlistItemPr
 
 export default function Watchlist() {
   const { watchlist, activeSymbol, setSymbol, addToWatchlist, removeFromWatchlist } = useStore()
+
+  // Keyboard navigation: ↑/↓ to move, no modifier needed
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+      // Don't steal keys from inputs / search dialog
+      if (document.activeElement?.tagName === 'INPUT') return
+      e.preventDefault()
+      const idx = watchlist.indexOf(activeSymbol)
+      if (e.key === 'ArrowUp' && idx > 0) setSymbol(watchlist[idx - 1])
+      if (e.key === 'ArrowDown' && idx < watchlist.length - 1) setSymbol(watchlist[idx + 1])
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [watchlist, activeSymbol, setSymbol])
 
   return (
     <TooltipProvider>

@@ -119,18 +119,18 @@ A local-run web application for stock chart analysis, inspired by TradingView. U
 | Market | Source | Ticker Format | Example |
 |--------|--------|---------------|---------|
 | US Stocks (NYSE/NASDAQ) | Yahoo Finance | `AAPL`, `TSLA` | Apple, Tesla |
-| Thai Stocks (SET) | Yahoo Finance | `PTT.BK`, `AOT.BK` | PTT, AOT |
-| Crypto | Yahoo Finance | `BTC-USD`, `ETH-USD` | Bitcoin, Ethereum |
 
 Data is historical + ~15 min delayed (Yahoo Finance free tier).
+
+> Thai SET and Crypto markets were removed in v1 to keep the symbol database and UI focused. They can be re-added in a future version.
 
 ---
 
 ## Features
 
 ### 1. Symbol Search
-- Search bar with autocomplete (pre-seeded symbol list for US, SET, crypto)
-- Displays company name + market badge
+- Search bar with autocomplete (pre-seeded list of 201 US stocks)
+- Displays company name + US market badge
 - Loads chart on selection
 
 ### 2. Candlestick Chart

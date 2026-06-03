@@ -26,6 +26,25 @@ interface SeriesRefs {
   overlays: Record<string, ISeriesApi<SeriesType>[]>
 }
 
+const FIB_RETRACEMENT_LEVELS = [
+  { ratio: 0,     label: '0.0%',  color: 'rgba(255,255,255,0.55)' },
+  { ratio: 0.236, label: '23.6%', color: '#5b8ff9' },
+  { ratio: 0.382, label: '38.2%', color: '#61d9a5' },
+  { ratio: 0.5,   label: '50.0%', color: '#f6c244' },
+  { ratio: 0.618, label: '61.8%', color: '#f04864' },
+  { ratio: 0.786, label: '78.6%', color: '#9b59b6' },
+  { ratio: 1,     label: '100%',  color: 'rgba(255,255,255,0.55)' },
+]
+
+const FIB_EXTENSION_LEVELS = [
+  { ratio: 0,     label: 'C  0%',   color: 'rgba(255,255,255,0.40)' },
+  { ratio: 0.618, label: '61.8%',   color: '#61d9a5' },
+  { ratio: 1.0,   label: '100%',    color: '#f6c244' },
+  { ratio: 1.272, label: '127.2%',  color: '#e87d4d' },
+  { ratio: 1.618, label: '161.8%',  color: '#e84d0d' },
+  { ratio: 2.618, label: '261.8%',  color: '#c0392b' },
+]
+
 const BASE_CHART_OPTIONS = {
   layout: {
     background: { color: CHART_COLORS.background },
@@ -118,7 +137,27 @@ export default function Chart() {
     })
     ro.observe(containerRef.current)
 
+    const crosshairHandler = (param: Parameters<Parameters<typeof chart.subscribeCrosshairMove>[0]>[0]) => {
+      const cs = seriesRef.current.candle
+      const vs = seriesRef.current.volume
+      if (!param.time || !cs || !param.point || param.point.x < 0 || param.point.y < 0) {
+        useStore.getState().setCrosshairBar(null)
+        return
+      }
+      const cd = param.seriesData.get(cs) as { open: number; high: number; low: number; close: number } | undefined
+      const vd = vs ? (param.seriesData.get(vs) as { value: number } | undefined) : undefined
+      if (!cd) { useStore.getState().setCrosshairBar(null); return }
+      useStore.getState().setCrosshairBar({
+        time: param.time as unknown as number,
+        open: cd.open, high: cd.high, low: cd.low, close: cd.close,
+        volume: vd?.value ?? 0,
+      })
+    }
+    chart.subscribeCrosshairMove(crosshairHandler)
+
     return () => {
+      chart.unsubscribeCrosshairMove(crosshairHandler)
+      useStore.getState().setCrosshairBar(null)
       ro.disconnect()
       chart.remove()
       mainChartRef.current = null
@@ -181,15 +220,6 @@ export default function Chart() {
     }
   }, [hasMacd])
 
-  // Live-update sub-pane series colors when user changes color override
-  useEffect(() => {
-    rsiSeriesRef.current?.applyOptions({ color: indicatorColors['rsi'] ?? INDICATOR_COLORS.rsi })
-  }, [indicatorColors])
-
-  useEffect(() => {
-    macdSeriesRefs.current.macd?.applyOptions({ color: indicatorColors['macd'] ?? INDICATOR_COLORS.macd })
-  }, [indicatorColors])
-
   // Sync sub-pane timescales with main chart
   useEffect(() => {
     const main = mainChartRef.current
@@ -204,25 +234,6 @@ export default function Chart() {
   }, [hasRsi, hasMacd])
 
   // ── Fibonacci ─────────────────────────────────────────────────────────────
-
-  const FIB_RETRACEMENT_LEVELS = [
-    { ratio: 0,     label: '0.0%',  color: 'rgba(255,255,255,0.55)' },
-    { ratio: 0.236, label: '23.6%', color: '#5b8ff9' },
-    { ratio: 0.382, label: '38.2%', color: '#61d9a5' },
-    { ratio: 0.5,   label: '50.0%', color: '#f6c244' },
-    { ratio: 0.618, label: '61.8%', color: '#f04864' },
-    { ratio: 0.786, label: '78.6%', color: '#9b59b6' },
-    { ratio: 1,     label: '100%',  color: 'rgba(255,255,255,0.55)' },
-  ]
-  // 3-point extension: price = C + (B − A) × ratio
-  const FIB_EXTENSION_LEVELS = [
-    { ratio: 0,     label: 'C  0%',    color: 'rgba(255,255,255,0.40)' },
-    { ratio: 0.618, label: '61.8%',   color: '#61d9a5' },
-    { ratio: 1.0,   label: '100%',    color: '#f6c244' },
-    { ratio: 1.272, label: '127.2%',  color: '#e87d4d' },
-    { ratio: 1.618, label: '161.8%',  color: '#e84d0d' },
-    { ratio: 2.618, label: '261.8%',  color: '#c0392b' },
-  ]
 
   // Collect clicks for whichever tool is in drawing mode
   useEffect(() => {
@@ -282,10 +293,15 @@ export default function Chart() {
       const bars = await fetchOHLCV(activeSymbol, period, interval)
       if (!bars.length) return
 
-      candle.setData(bars.map((b) => ({
-        time: b.time as unknown as string,
-        open: b.open, high: b.high, low: b.low, close: b.close,
-      })))
+      // Volume-weighted candle shading: high-volume bars are brighter
+      const avgVol = bars.reduce((s, b) => s + b.volume, 0) / bars.length
+      candle.setData(bars.map((b) => {
+        const alpha = (0.35 + 0.65 * Math.min(b.volume / avgVol, 2) / 2).toFixed(2)
+        const bull = b.close >= b.open
+        const body = bull ? `rgba(34,197,94,${alpha})` : `rgba(239,68,68,${alpha})`
+        const wick = bull ? `rgba(22,163,74,${alpha})` : `rgba(220,38,38,${alpha})`
+        return { time: b.time as unknown as string, open: b.open, high: b.high, low: b.low, close: b.close, color: body, borderColor: body, wickColor: wick }
+      }))
 
       volume.setData(bars.map((b) => ({
         time: b.time as unknown as string,
@@ -317,7 +333,7 @@ export default function Chart() {
     } finally {
       setLoading(false)
     }
-  }, [activeSymbol, period, interval, activeIndicators, indicatorColors])
+  }, [activeSymbol, period, interval, activeIndicators])
 
   function toTime(p: IndicatorPoint) {
     return p.time as unknown as string
@@ -382,6 +398,29 @@ export default function Chart() {
   }
 
   useEffect(() => { loadData() }, [loadData])
+
+  // Recolor overlay series without refetching data
+  useEffect(() => {
+    for (const [key, series] of Object.entries(seriesRef.current.overlays)) {
+      if (!series.length) continue
+      let color: string | undefined
+      if (key.startsWith('sma_')) {
+        const p = parseInt(key.split('_')[1])
+        const def = p <= 20 ? INDICATOR_COLORS.sma20 : p <= 50 ? INDICATOR_COLORS.sma50 : INDICATOR_COLORS.sma200
+        color = indicatorColors[key] ?? def
+      } else if (key.startsWith('ema_')) {
+        const p = parseInt(key.split('_')[1])
+        color = indicatorColors[key] ?? (p <= 12 ? INDICATOR_COLORS.ema12 : INDICATOR_COLORS.ema26)
+      } else if (key === 'bbands') {
+        color = indicatorColors['bbands'] ?? INDICATOR_COLORS.bbMiddle
+      } else if (key === 'vwap') {
+        color = indicatorColors['vwap'] ?? INDICATOR_COLORS.vwap
+      }
+      if (color) series.forEach((s) => s.applyOptions({ color }))
+    }
+    rsiSeriesRef.current?.applyOptions({ color: indicatorColors['rsi'] ?? INDICATOR_COLORS.rsi })
+    macdSeriesRefs.current.macd?.applyOptions({ color: indicatorColors['macd'] ?? INDICATOR_COLORS.macd })
+  }, [indicatorColors])
 
   return (
     <div className="flex flex-col w-full h-full">

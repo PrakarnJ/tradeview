@@ -131,3 +131,44 @@ export async function fetchFundamentals(symbol: string): Promise<Fundamentals> {
   const res = await client.get('/api/fundamentals', { params: { symbol }, timeout: 60000 })
   return res.data
 }
+
+export interface NewsItem {
+  title: string
+  publisher: string | null
+  link: string
+  published_at: number | null
+}
+
+export async function fetchNews(symbol: string): Promise<NewsItem[]> {
+  const res = await client.get('/api/news', { params: { symbol } })
+  return res.data.news
+}
+
+export interface Earnings {
+  earnings_date: string | null
+  eps_estimate: number | null
+  eps_low: number | null
+  eps_high: number | null
+  revenue_estimate: number | null
+  revenue_low: number | null
+  revenue_high: number | null
+}
+
+export async function fetchEarnings(symbol: string): Promise<Earnings | null> {
+  const res = await client.get('/api/earnings', { params: { symbol } })
+  return res.data.earnings
+}
+
+export interface ScreenerRow {
+  symbol: string
+  close: number
+  change: number
+  change_pct: number
+  volume: number
+}
+
+export async function fetchScreener(symbols: string[]): Promise<ScreenerRow[]> {
+  if (!symbols.length) return []
+  const res = await client.get('/api/screener', { params: { symbols: symbols.join(',') } })
+  return res.data.results
+}
