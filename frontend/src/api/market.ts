@@ -172,3 +172,24 @@ export async function fetchScreener(symbols: string[]): Promise<ScreenerRow[]> {
   const res = await client.get('/api/screener', { params: { symbols: symbols.join(',') } })
   return res.data.results
 }
+
+export interface TvRating {
+  rating: 'STRONG_BUY' | 'BUY' | 'NEUTRAL' | 'SELL' | 'STRONG_SELL'
+  buy: number
+  sell: number
+  neutral: number
+}
+
+export interface TvRatingsResponse {
+  ratings: Record<string, TvRating>
+  rate_limited: boolean
+}
+
+export async function fetchTvRatings(symbols: string[]): Promise<TvRatingsResponse> {
+  if (!symbols.length) return { ratings: {}, rate_limited: false }
+  const res = await client.get('/api/tv-ratings', {
+    params: { symbols: symbols.join(',') },
+    timeout: 60000,
+  })
+  return res.data
+}

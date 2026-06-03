@@ -4,3 +4,4 @@ yfinance
 pandas
 pandas-ta
 httpx
+tradingview_ta

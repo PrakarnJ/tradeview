@@ -1,14 +1,37 @@
 import { useEffect, useState, useMemo } from 'react'
 import { ArrowUpDown, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { Sheet, SheetContent, SheetHeader } from '@/components/ui/sheet'
-import { fetchScreener, type ScreenerRow } from '@/api/market'
+import { fetchScreener, fetchTvRatings, type ScreenerRow, type TvRating, type TvRatingsResponse } from '@/api/market'
 import { useStore } from '@/store'
 import { cn } from '@/lib/utils'
 
-type SortKey = keyof ScreenerRow
+type SortKey = keyof ScreenerRow | 'tv_rating'
 type Filter = 'all' | 'gainers' | 'losers'
 
-function SortIcon({ col, active, asc }: { col: string; active: boolean; asc: boolean }) {
+const RATING_ORDER: Record<string, number> = {
+  STRONG_BUY: 2, BUY: 1, NEUTRAL: 0, SELL: -1, STRONG_SELL: -2,
+}
+
+function RatingBadge({ rating }: { rating: TvRating | undefined }) {
+  if (!rating) return <span className="text-muted-foreground/40 font-mono">···</span>
+  const styles: Record<string, string> = {
+    STRONG_BUY:  'bg-bull/20 text-bull border border-bull/30',
+    BUY:         'bg-bull/10 text-bull/80 border border-bull/20',
+    NEUTRAL:     'bg-surface-3 text-muted-foreground border border-border',
+    SELL:        'bg-bear/10 text-bear/80 border border-bear/20',
+    STRONG_SELL: 'bg-bear/20 text-bear border border-bear/30',
+  }
+  const labels: Record<string, string> = {
+    STRONG_BUY: 'S.BUY', BUY: 'BUY', NEUTRAL: 'NEUT', SELL: 'SELL', STRONG_SELL: 'S.SELL',
+  }
+  return (
+    <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wide whitespace-nowrap', styles[rating.rating])}>
+      {labels[rating.rating]}
+    </span>
+  )
+}
+
+function SortIcon({ active, asc }: { active: boolean; asc: boolean }) {
   if (!active) return <ArrowUpDown className="w-3 h-3 opacity-30" />
   return asc ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />
 }
@@ -34,6 +57,9 @@ export default function Screener({ open, onClose }: ScreenerProps) {
   const { watchlist, setSymbol } = useStore()
   const [rows, setRows] = useState<ScreenerRow[]>([])
   const [loading, setLoading] = useState(false)
+  const [tvRatings, setTvRatings] = useState<Record<string, TvRating>>({})
+  const [tvLoading, setTvLoading] = useState(false)
+  const [tvRateLimited, setTvRateLimited] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>('change_pct')
   const [sortAsc, setSortAsc] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
@@ -41,11 +67,26 @@ export default function Screener({ open, onClose }: ScreenerProps) {
   useEffect(() => {
     if (!open) return
     setLoading(true)
+    setTvRatings({})
     fetchScreener(watchlist)
       .then(setRows)
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [open, watchlist])
+
+  // Fetch TV ratings after main data loads, for first 50 symbols
+  useEffect(() => {
+    if (!open || !rows.length) return
+    setTvLoading(true)
+    const symbols = rows.slice(0, 50).map((r) => r.symbol)
+    fetchTvRatings(symbols)
+      .then((res: TvRatingsResponse) => {
+        setTvRatings((prev) => ({ ...prev, ...res.ratings }))
+        setTvRateLimited(res.rate_limited)
+      })
+      .catch(() => {})
+      .finally(() => setTvLoading(false))
+  }, [open, rows])
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortAsc((a) => !a)
@@ -57,12 +98,17 @@ export default function Screener({ open, onClose }: ScreenerProps) {
     if (filter === 'gainers') r = r.filter((x) => x.change_pct > 0)
     if (filter === 'losers')  r = r.filter((x) => x.change_pct < 0)
     return r.sort((a, b) => {
-      const av = a[sortKey] as number | string
-      const bv = b[sortKey] as number | string
+      if (sortKey === 'tv_rating') {
+        const av = RATING_ORDER[tvRatings[a.symbol]?.rating ?? 'NEUTRAL'] ?? 0
+        const bv = RATING_ORDER[tvRatings[b.symbol]?.rating ?? 'NEUTRAL'] ?? 0
+        return sortAsc ? av - bv : bv - av
+      }
+      const av = a[sortKey as keyof ScreenerRow] as number | string
+      const bv = b[sortKey as keyof ScreenerRow] as number | string
       const cmp = typeof av === 'string' ? av.localeCompare(bv as string) : (av as number) - (bv as number)
       return sortAsc ? cmp : -cmp
     })
-  }, [rows, sortKey, sortAsc, filter])
+  }, [rows, sortKey, sortAsc, filter, tvRatings])
 
   function selectSymbol(symbol: string) {
     setSymbol(symbol)
@@ -76,19 +122,26 @@ export default function Screener({ open, onClose }: ScreenerProps) {
   ]
 
   const COL: { key: SortKey; label: string; align: 'left' | 'right' }[] = [
-    { key: 'symbol',     label: 'Symbol',   align: 'left' },
-    { key: 'close',      label: 'Price',    align: 'right' },
-    { key: 'change_pct', label: 'Chg %',    align: 'right' },
-    { key: 'change',     label: 'Chg $',    align: 'right' },
-    { key: 'volume',     label: 'Volume',   align: 'right' },
+    { key: 'symbol',     label: 'Symbol',    align: 'left' },
+    { key: 'close',      label: 'Price',     align: 'right' },
+    { key: 'change_pct', label: 'Chg %',     align: 'right' },
+    { key: 'change',     label: 'Chg $',     align: 'right' },
+    { key: 'volume',     label: 'Volume',    align: 'right' },
+    { key: 'tv_rating',  label: 'TV Rating', align: 'right' },
   ]
 
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent className="w-[520px] sm:w-[580px] flex flex-col p-0">
+      <SheetContent className="w-[600px] sm:w-[660px] flex flex-col p-0">
         <SheetHeader className="px-4 py-3 border-b border-border flex-shrink-0">
           <SlidersHorizontal className="w-4 h-4 text-primary" />
           <span className="font-semibold text-sm">Screener</span>
+          {tvLoading && (
+            <span className="text-[10px] text-muted-foreground animate-pulse ml-2">Loading TV ratings…</span>
+          )}
+          {!tvLoading && tvRateLimited && (
+            <span className="text-[10px] text-amber-500/70 ml-2" title="TradingView rate limit active — ratings unavailable temporarily">TV rate limited</span>
+          )}
           <span className="text-[10px] text-muted-foreground ml-auto">{rows.length} symbols</span>
         </SheetHeader>
 
@@ -137,9 +190,9 @@ export default function Screener({ open, onClose }: ScreenerProps) {
                       )}
                     >
                       <span className="inline-flex items-center gap-1">
-                        {align === 'right' && <SortIcon col={key} active={sortKey === key} asc={sortAsc} />}
+                        {align === 'right' && <SortIcon active={sortKey === key} asc={sortAsc} />}
                         {label}
-                        {align === 'left' && <SortIcon col={key} active={sortKey === key} asc={sortAsc} />}
+                        {align === 'left' && <SortIcon active={sortKey === key} asc={sortAsc} />}
                       </span>
                     </th>
                   ))}
@@ -163,11 +216,14 @@ export default function Screener({ open, onClose }: ScreenerProps) {
                         {bull ? '+' : ''}{row.change.toFixed(2)}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-muted-foreground">{fmtVol(row.volume)}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <RatingBadge rating={tvRatings[row.symbol]} />
+                      </td>
                     </tr>
                   )
                 })}
                 {!loading && displayed.length === 0 && (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No results</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No results</td></tr>
                 )}
               </tbody>
             </table>
