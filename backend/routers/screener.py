@@ -9,7 +9,7 @@ MAX_TV_SYMBOLS = 50
 
 
 @router.get("/screener")
-async def screener(symbols: str = Query(..., description="Comma-separated ticker symbols")):
+def screener(symbols: str = Query(..., description="Comma-separated ticker symbols")):
     symbol_list = [s.strip().upper() for s in symbols.split(",") if s.strip()][:MAX_SYMBOLS]
 
     results = []

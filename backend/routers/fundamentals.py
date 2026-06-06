@@ -28,7 +28,7 @@ def _round(v, n=2) -> float | None:
 
 
 @router.get("/fundamentals")
-async def get_fundamentals(symbol: str = Query(..., description="Ticker symbol")):
+def get_fundamentals(symbol: str = Query(..., description="Ticker symbol")):
     cached = _get(symbol)
     if cached is not None:
         return cached

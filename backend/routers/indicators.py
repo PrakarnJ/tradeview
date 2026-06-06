@@ -7,7 +7,7 @@ router = APIRouter()
 
 
 @router.get("/indicators")
-async def get_indicators(
+def get_indicators(
     symbol: str = Query(...),
     period: str = Query("1y"),
     interval: str = Query("1d"),

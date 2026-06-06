@@ -54,7 +54,7 @@ def _parse_calendar(cal) -> dict | None:
 
 
 @router.get("/earnings")
-async def get_earnings(symbol: str = Query(..., description="Ticker symbol")):
+def get_earnings(symbol: str = Query(..., description="Ticker symbol")):
     entry = _cache.get(symbol)
     if entry and time.time() < entry[0]:
         return {"symbol": symbol, "earnings": entry[1]}

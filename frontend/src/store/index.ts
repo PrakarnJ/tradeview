@@ -52,7 +52,7 @@ export const useStore = create<AppState>()(
       activeSymbol: 'AAPL',
       period: '1y',
       interval: '1d',
-      watchlist: ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "BRK-B", "LLY", "JPM", "V", "UNH", "XOM", "WMT", "MA", "COST", "PG", "JNJ", "ABBV", "MRK", "ABT", "TMO", "ADBE", "INTU", "NOW", "IBM", "ACN", "CSCO", "QCOM", "TXN", "AMD", "MU", "TSM", "ASML", "AMAT", "LRCX", "KLAC", "ADI", "ARM", "MRVL", "INTC", "NFLX", "CRM", "ORCL", "PANW", "CRWD", "SNOW", "PLTR", "DDOG", "WDAY", "FTNT", "NET", "ZS", "HUBS", "TTD", "TEAM", "RBLX", "SQ", "PYPL", "COIN", "HOOD", "ABNB", "DASH", "UBER", "LYFT", "SPOT", "ETSY", "EBAY", "ZM", "MS", "GS", "BAC", "WFC", "C", "USB", "PNC", "COF", "AXP", "BLK", "SCHW", "PGR", "CB", "AIG", "MET", "PRU", "AFL", "MMC", "AON", "VRTX", "REGN", "AMGN", "GILD", "BIIB", "MRNA", "MDT", "SYK", "BSX", "ISRG", "HCA", "CI", "CVS", "HUM", "IDXX", "IQV", "KO", "PEP", "MCD", "SBUX", "CMG", "YUM", "DPZ", "NKE", "LULU", "EL", "ULTA", "HD", "LOW", "TGT", "KR", "TJX", "ROST", "DIS", "CMCSA", "CHTR", "EA", "TTWO", "MAR", "HLT", "DAL", "UAL", "LUV", "RCL", "CCL", "BA", "CAT", "LMT", "NOC", "GD", "RTX", "HON", "GE", "DE", "ETN", "ITW", "DHR", "EMR", "CMI", "MMM", "UPS", "FDX", "UNP", "CSX", "NSC", "F", "GM", "RIVN", "RKLB", "CVX", "COP", "EOG", "OXY", "DVN", "MPC", "VLO", "PSX", "HAL", "SLB", "KMI", "OKE", "WMB", "NEE", "DUK", "SO", "AEP", "EXC", "D", "SRE", "XEL", "AMT", "PLD", "EQIX", "SPG", "O", "CCI", "DLR", "PSA", "FCX", "NEM", "NUE", "SHW", "LIN", "APD", "DD", "DOW", "TMUS", "T", "VZ", "PFE", "WBD"],
+      watchlist: ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "JPM", "V"],
       activeIndicators: {},
       indicatorColors: {},
       symbolLayouts: {},
@@ -97,7 +97,7 @@ export const useStore = create<AppState>()(
 
       addToWatchlist: (symbol) => {
         const { watchlist } = get()
-        if (!watchlist.includes(symbol)) {
+        if (!watchlist.includes(symbol) && watchlist.length < 10) {
           set({ watchlist: [...watchlist, symbol] })
         }
       },
@@ -156,14 +156,14 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'tradeview-store',
-      version: 2,
+      version: 3,
       migrate: (persisted: unknown, version: number) => {
         const s = persisted as { watchlist?: string[]; activeIndicators?: Record<string, unknown>; indicatorColors?: Record<string, string>; symbolLayouts?: Record<string, unknown> }
         const NON_US = /\.(BK|L|T|HK|SS|SZ|NS|BO|AX|TO|V)$|-USD$|-EUR$|-GBP$/i
+        const filtered = (s.watchlist ?? []).filter((sym: string) => !NON_US.test(sym))
         return {
           ...s,
-          watchlist: (s.watchlist ?? []).filter((sym: string) => !NON_US.test(sym)),
-          // v1 → v2: seed symbolLayouts
+          watchlist: filtered.slice(0, 10),
           symbolLayouts: version < 2 ? {} : (s.symbolLayouts ?? {}),
         }
       },

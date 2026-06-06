@@ -87,6 +87,55 @@ def compute_macd(
     return result
 
 
+def compute_atr(bars: list[dict], period: int = 14) -> list[dict]:
+    high = pd.Series([b["high"] for b in bars])
+    low = pd.Series([b["low"] for b in bars])
+    close = pd.Series([b["close"] for b in bars])
+    times = [b["time"] for b in bars]
+    return _strip(ta.atr(high, low, close, length=period), times)
+
+
+def compute_stoch(bars: list[dict], k: int = 14, d: int = 3) -> list[dict]:
+    high = pd.Series([b["high"] for b in bars])
+    low = pd.Series([b["low"] for b in bars])
+    close = pd.Series([b["close"] for b in bars])
+    times = [b["time"] for b in bars]
+    df = ta.stoch(high, low, close, k=k, d=d)
+    if df is None or df.empty:
+        return []
+    k_col = next((c for c in df.columns if c.startswith("STOCHk")), None)
+    d_col = next((c for c in df.columns if c.startswith("STOCHd")), None)
+    if not k_col or not d_col:
+        return []
+    result = []
+    for t, (_, row) in zip(times, df.iterrows()):
+        kv, dv = row[k_col], row[d_col]
+        if pd.notna(kv) and pd.notna(dv):
+            result.append({"time": t, "k": round(float(kv), 4), "d": round(float(dv), 4)})
+    return result
+
+
+def compute_adx(bars: list[dict], period: int = 14) -> list[dict]:
+    high = pd.Series([b["high"] for b in bars])
+    low = pd.Series([b["low"] for b in bars])
+    close = pd.Series([b["close"] for b in bars])
+    times = [b["time"] for b in bars]
+    df = ta.adx(high, low, close, length=period)
+    if df is None or df.empty:
+        return []
+    adx_col = next((c for c in df.columns if c.startswith("ADX_")), None)
+    dmp_col = next((c for c in df.columns if c.startswith("DMP_")), None)
+    dmn_col = next((c for c in df.columns if c.startswith("DMN_")), None)
+    if not adx_col or not dmp_col or not dmn_col:
+        return []
+    result = []
+    for t, (_, row) in zip(times, df.iterrows()):
+        a, p, n = row[adx_col], row[dmp_col], row[dmn_col]
+        if pd.notna(a) and pd.notna(p) and pd.notna(n):
+            result.append({"time": t, "adx": round(float(a), 4), "plus_di": round(float(p), 4), "minus_di": round(float(n), 4)})
+    return result
+
+
 def compute_vwap(bars: list[dict]) -> list[dict]:
     """Cumulative VWAP over the loaded period using typical price × volume."""
     result = []
@@ -118,6 +167,12 @@ def compute_indicators(bars: list[dict], indicators: list[str]) -> dict:
                 result[ind] = compute_macd(bars)
             elif ind == "vwap":
                 result[ind] = compute_vwap(bars)
+            elif ind == "atr":
+                result[ind] = compute_atr(bars)
+            elif ind == "stoch":
+                result[ind] = compute_stoch(bars)
+            elif ind == "adx":
+                result[ind] = compute_adx(bars)
         except Exception:
             result[ind] = []
     return result

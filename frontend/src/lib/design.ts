@@ -30,6 +30,12 @@ export const INDICATOR_COLORS = {
   macdHistPos: '#22C55E',
   macdHistNeg: '#EF4444',
   vwap: '#84CC16',
+  atr: '#F472B6',
+  stochK: '#06B6D4',
+  stochD: '#F59E0B',
+  adx: '#8B5CF6',
+  adxPlusDi: '#22C55E',
+  adxMinusDi: '#EF4444',
 } as const
 
 export const INDICATOR_COLOR_MAP: Record<string, string> = {
@@ -42,4 +48,7 @@ export const INDICATOR_COLOR_MAP: Record<string, string> = {
   rsi: INDICATOR_COLORS.rsi,
   macd: INDICATOR_COLORS.macd,
   vwap: INDICATOR_COLORS.vwap,
+  atr: INDICATOR_COLORS.atr,
+  stoch: INDICATOR_COLORS.stochK,
+  adx: INDICATOR_COLORS.adx,
 }

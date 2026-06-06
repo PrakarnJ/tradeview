@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routers import ohlcv, indicators, search, config, fundamentals, news, earnings, screener
+from routers import ohlcv, indicators, search, config, fundamentals, news, earnings, screener, premarket, ai_analysis
 
 app = FastAPI(title="TradeView API", version="1.0.0")
 
@@ -26,6 +26,8 @@ app.include_router(fundamentals.router, prefix="/api")
 app.include_router(news.router, prefix="/api")
 app.include_router(earnings.router, prefix="/api")
 app.include_router(screener.router, prefix="/api")
+app.include_router(premarket.router, prefix="/api")
+app.include_router(ai_analysis.router, prefix="/api")
 
 
 @app.get("/health")

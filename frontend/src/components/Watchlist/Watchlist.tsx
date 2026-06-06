@@ -5,10 +5,13 @@ import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
-import { fetchQuote, type Quote } from '@/api/market'
+import { fetchQuote, fetchPreMarket, type Quote, type PreMarketData } from '@/api/market'
 import { useStore } from '@/store'
 import { getMarketStatus } from '@/lib/market'
 import { cn } from '@/lib/utils'
+import { toast } from '@/hooks/useToast'
+
+const MAX_WATCHLIST = 10
 
 const POLL_INTERVAL = 15_000
 
@@ -34,19 +37,22 @@ interface WatchlistItemProps {
 
 function WatchlistItem({ symbol, isActive, onSelect, onRemove }: WatchlistItemProps) {
   const [quote, setQuote] = useState<Quote | null>(null)
+  const [preMarket, setPreMarket] = useState<PreMarketData | null>(null)
   const itemRef = useRef<HTMLDivElement>(null)
 
   // Initial fetch
   useEffect(() => {
     fetchQuote(symbol).then(setQuote).catch(() => {})
+    fetchPreMarket(symbol).then((d) => { if (d.available) setPreMarket(d) }).catch(() => {})
   }, [symbol])
 
-  // Poll every 15s during market hours
+  // Poll every 15s during market hours; refresh pre-market every 60s during PRE session
   useEffect(() => {
     const id = setInterval(() => {
       if (getMarketStatus()) {
         fetchQuote(symbol).then(setQuote).catch(() => {})
       }
+      fetchPreMarket(symbol).then((d) => setPreMarket(d.available ? d : null)).catch(() => {})
     }, POLL_INTERVAL)
     return () => clearInterval(id)
   }, [symbol])
@@ -95,6 +101,18 @@ function WatchlistItem({ symbol, isActive, onSelect, onRemove }: WatchlistItemPr
             </span>
           )}
         </div>
+        {preMarket && preMarket.price != null && (
+          <div className="flex items-center justify-between gap-1 mt-0.5">
+            <span className="text-[9px] font-semibold text-amber-400 uppercase tracking-widest">PRE</span>
+            <span className={cn(
+              'text-[9px] font-mono ml-auto',
+              (preMarket.change_pct ?? 0) >= 0 ? 'text-bull' : 'text-bear'
+            )}>
+              {formatPrice(preMarket.price)}&nbsp;
+              {(preMarket.change_pct ?? 0) >= 0 ? '+' : ''}{(preMarket.change_pct ?? 0).toFixed(2)}%
+            </span>
+          </div>
+        )}
       </div>
 
       <button
@@ -133,20 +151,31 @@ export default function Watchlist() {
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-border flex-shrink-0">
           <div className="flex items-center gap-2">
             <Star className="w-3.5 h-3.5 text-warn" />
-            <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Watchlist</span>
+            <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+              Watchlist ({watchlist.length}/{MAX_WATCHLIST})
+            </span>
           </div>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 text-muted-foreground hover:text-primary"
-                onClick={() => addToWatchlist(activeSymbol)}
+                className="h-6 w-6 text-muted-foreground hover:text-primary disabled:opacity-40"
+                disabled={watchlist.length >= MAX_WATCHLIST}
+                onClick={() => {
+                  if (watchlist.length >= MAX_WATCHLIST) {
+                    toast({ title: 'Watchlist full', description: `Maximum ${MAX_WATCHLIST} symbols allowed. Remove one first.`, variant: 'destructive' })
+                    return
+                  }
+                  addToWatchlist(activeSymbol)
+                }}
               >
                 <Plus className="w-3.5 h-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="right">Add {activeSymbol}</TooltipContent>
+            <TooltipContent side="right">
+              {watchlist.length >= MAX_WATCHLIST ? `Limit reached (${MAX_WATCHLIST} max)` : `Add ${activeSymbol}`}
+            </TooltipContent>
           </Tooltip>
         </div>
 

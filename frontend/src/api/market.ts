@@ -37,6 +37,11 @@ export interface IndicatorPoint {
   macd?: number
   signal?: number
   histogram?: number
+  k?: number
+  d?: number
+  adx?: number
+  plus_di?: number
+  minus_di?: number
 }
 
 export async function fetchOHLCV(
@@ -157,6 +162,52 @@ export interface Earnings {
 export async function fetchEarnings(symbol: string): Promise<Earnings | null> {
   const res = await client.get('/api/earnings', { params: { symbol } })
   return res.data.earnings
+}
+
+export interface PreMarketData {
+  symbol: string
+  available: boolean
+  session?: 'PRE'
+  price?: number
+  change?: number
+  change_pct?: number
+  time?: number
+  market_state: string
+}
+
+export async function fetchPreMarket(symbol: string): Promise<PreMarketData> {
+  const res = await client.get('/api/premarket', { params: { symbol } })
+  return res.data
+}
+
+export interface AIAnalysisResult {
+  recommendation: 'BUY' | 'SELL' | 'HOLD'
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW'
+  buy_target: number | null
+  sell_target: number
+  stop_loss: number
+  risk_reward: number | null
+  signals: string[]
+  rationale: string
+}
+
+export interface AIAnalysisResponse {
+  symbol: string
+  current_price: number
+  analysis: AIAnalysisResult
+  generated_at: number
+}
+
+export async function fetchAIAnalysis(
+  symbol: string,
+  period = '1y',
+  interval = '1d'
+): Promise<AIAnalysisResponse> {
+  const res = await client.get('/api/ai-analysis', {
+    params: { symbol, period, interval },
+    timeout: 60000,
+  })
+  return res.data
 }
 
 export interface ScreenerRow {

@@ -6,7 +6,7 @@ router = APIRouter()
 
 
 @router.get("/ohlcv")
-async def get_ohlcv(
+def get_ohlcv(
     symbol: str = Query(..., description="Ticker symbol"),
     period: str = Query("1y"),
     interval: str = Query("1d"),
@@ -27,7 +27,7 @@ async def get_ohlcv(
 
 
 @router.get("/quote")
-async def get_quote(symbol: str = Query(..., description="Ticker symbol")):
+def get_quote(symbol: str = Query(..., description="Ticker symbol")):
     quote = fetch_quote(symbol.upper())
     if quote is None:
         return {"symbol": symbol.upper(), "quote": None}

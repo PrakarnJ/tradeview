@@ -9,6 +9,7 @@ import SearchBar from '@/components/SearchBar/SearchBar'
 import IndicatorPanel from '@/components/IndicatorPanel/IndicatorPanel'
 import FundamentalsPanel from '@/components/FundamentalsPanel/FundamentalsPanel'
 import NewsPanel from '@/components/NewsPanel/NewsPanel'
+import AIAnalysis from '@/components/AIAnalysis/AIAnalysis'
 import Screener from '@/components/Screener/Screener'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -17,7 +18,7 @@ import { useStore } from '@/store'
 import { fetchIntervalConfig, fetchOHLCV } from '@/api/market'
 import { cn } from '@/lib/utils'
 
-type Tab = 'chart' | 'details' | 'news'
+type Tab = 'chart' | 'details' | 'news' | 'ai'
 
 async function downloadCSV(symbol: string, period: string, interval: string) {
   const bars = await fetchOHLCV(symbol, period, interval)
@@ -76,7 +77,7 @@ export default function App() {
               </div>
               <div className="flex items-center gap-1">
                 {/* Tabs */}
-                {(['chart', 'details', 'news'] as Tab[]).map((tab) => (
+                {(['chart', 'details', 'news', 'ai'] as Tab[]).map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
@@ -125,6 +126,7 @@ export default function App() {
               {activeTab === 'chart'   && <Chart />}
               {activeTab === 'details' && <FundamentalsPanel />}
               {activeTab === 'news'    && <NewsPanel />}
+              {activeTab === 'ai'      && <AIAnalysis />}
             </div>
           </div>
         </div>

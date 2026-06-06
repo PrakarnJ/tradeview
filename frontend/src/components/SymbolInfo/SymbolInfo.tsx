@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { fetchOHLCV, type OHLCVBar } from '@/api/market'
+import { fetchOHLCV, fetchPreMarket, type OHLCVBar, type PreMarketData } from '@/api/market'
 import { useStore } from '@/store'
 import { cn } from '@/lib/utils'
 
@@ -32,9 +32,11 @@ export default function SymbolInfo() {
   const [bar, setBar] = useState<OHLCVBar | null>(null)
   const [prev, setPrev] = useState<OHLCVBar | null>(null)
   const [loading, setLoading] = useState(true)
+  const [preMarket, setPreMarket] = useState<PreMarketData | null>(null)
 
   useEffect(() => {
     setLoading(true)
+    setPreMarket(null)
     fetchOHLCV(activeSymbol, '5d', '1d')
       .then((bars) => {
         if (bars.length >= 2) { setPrev(bars[bars.length - 2]); setBar(bars[bars.length - 1]) }
@@ -42,6 +44,10 @@ export default function SymbolInfo() {
       })
       .catch(() => {})
       .finally(() => setLoading(false))
+
+    fetchPreMarket(activeSymbol)
+      .then((data) => { if (data.available) setPreMarket(data) })
+      .catch(() => {})
   }, [activeSymbol])
 
   // When crosshair is active use hovered bar; intraday % = (close - open) / open
@@ -96,6 +102,22 @@ export default function SymbolInfo() {
 
           {crosshairBar && (
             <span className="text-[9px] text-muted-foreground ml-1 flex-shrink-0">intraday</span>
+          )}
+
+          {!crosshairBar && preMarket?.available && preMarket.price != null && (
+            <>
+              <Divider />
+              <span className="flex items-center gap-1.5 flex-shrink-0">
+                <span className="text-[9px] font-semibold uppercase tracking-widest text-amber-400">PRE</span>
+                <span className="font-mono text-xs text-foreground">{fmt(preMarket.price)}</span>
+                <span className={cn(
+                  'font-mono text-xs',
+                  (preMarket.change_pct ?? 0) >= 0 ? 'text-bull' : 'text-bear'
+                )}>
+                  {(preMarket.change_pct ?? 0) >= 0 ? '+' : ''}{(preMarket.change_pct ?? 0).toFixed(2)}%
+                </span>
+              </span>
+            </>
           )}
         </>
       ) : (

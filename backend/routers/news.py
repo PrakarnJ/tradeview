@@ -42,7 +42,7 @@ def _parse_item(item: dict) -> dict | None:
 
 
 @router.get("/news")
-async def get_news(symbol: str = Query(..., description="Ticker symbol")):
+def get_news(symbol: str = Query(..., description="Ticker symbol")):
     entry = _cache.get(symbol)
     if entry and time.time() < entry[0]:
         return {"symbol": symbol, "news": entry[1]}

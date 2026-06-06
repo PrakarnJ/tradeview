@@ -111,8 +111,11 @@ const OVERLAY_DEFS: SlotDef[] = [
 ]
 
 const OSCILLATOR_DEFS: SlotDef[] = [
-  { slotKey: 'rsi', type: 'rsi', label: 'RSI', description: 'Relative Strength Index, Period 14' },
-  { slotKey: 'macd', type: 'macd', label: 'MACD', description: 'Fast 12, Slow 26, Signal 9' },
+  { slotKey: 'rsi',   type: 'rsi',   label: 'RSI',         description: 'Relative Strength Index · Period 14 · OB/OS 70/30' },
+  { slotKey: 'macd',  type: 'macd',  label: 'MACD',        description: 'Moving Avg Convergence · 12/26/9' },
+  { slotKey: 'stoch', type: 'stoch', label: 'Stochastic',  description: '%K/%D momentum oscillator · 14/3 · OB/OS 80/20' },
+  { slotKey: 'adx',   type: 'adx',   label: 'ADX',         description: 'Trend strength + ±DI · Period 14 · Strong >25' },
+  { slotKey: 'atr',   type: 'atr',   label: 'ATR',         description: 'Average True Range · volatility · Period 14' },
 ]
 
 function smaColor(period: number): string {

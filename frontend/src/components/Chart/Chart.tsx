@@ -71,10 +71,16 @@ export default function Chart() {
   const containerRef = useRef<HTMLDivElement>(null)
   const rsiContainerRef = useRef<HTMLDivElement>(null)
   const macdContainerRef = useRef<HTMLDivElement>(null)
+  const stochContainerRef = useRef<HTMLDivElement>(null)
+  const adxContainerRef = useRef<HTMLDivElement>(null)
+  const atrContainerRef = useRef<HTMLDivElement>(null)
 
   const mainChartRef = useRef<IChartApi | null>(null)
   const rsiChartRef = useRef<IChartApi | null>(null)
   const macdChartRef = useRef<IChartApi | null>(null)
+  const stochChartRef = useRef<IChartApi | null>(null)
+  const adxChartRef = useRef<IChartApi | null>(null)
+  const atrChartRef = useRef<IChartApi | null>(null)
 
   const seriesRef = useRef<SeriesRefs>({ candle: null, volume: null, overlays: {} })
   const rsiSeriesRef = useRef<LineS | null>(null)
@@ -83,6 +89,9 @@ export default function Chart() {
     signal: LineS | null
     hist: ISeriesApi<'Histogram'> | null
   }>({ macd: null, signal: null, hist: null })
+  const stochSeriesRefs = useRef<{ k: LineS | null; d: LineS | null }>({ k: null, d: null })
+  const adxSeriesRefs = useRef<{ adx: LineS | null; plusDi: LineS | null; minusDi: LineS | null }>({ adx: null, plusDi: null, minusDi: null })
+  const atrSeriesRef = useRef<LineS | null>(null)
 
   const {
     activeSymbol, period, interval, activeIndicators, indicatorColors,
@@ -94,8 +103,11 @@ export default function Chart() {
   const [loading, setLoading] = useState(true)
   const fibLinesRef = useRef<IPriceLine[]>([])
 
-  const hasRsi = 'rsi' in activeIndicators
-  const hasMacd = 'macd' in activeIndicators
+  const hasRsi   = 'rsi'   in activeIndicators
+  const hasMacd  = 'macd'  in activeIndicators
+  const hasStoch = 'stoch' in activeIndicators
+  const hasAdx   = 'adx'   in activeIndicators
+  const hasAtr   = 'atr'   in activeIndicators
 
   // Initialize main chart
   useEffect(() => {
@@ -220,6 +232,86 @@ export default function Chart() {
     }
   }, [hasMacd])
 
+  // Stochastic sub-chart lifecycle
+  useEffect(() => {
+    if (hasStoch && stochContainerRef.current && !stochChartRef.current) {
+      const chart = createChart(stochContainerRef.current, {
+        ...BASE_CHART_OPTIONS,
+        width: stochContainerRef.current.clientWidth,
+        height: 96,
+        timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
+        rightPriceScale: { ...BASE_CHART_OPTIONS.rightPriceScale, scaleMargins: { top: 0.1, bottom: 0.1 } },
+      })
+      const kSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.stochK, lineWidth: 2 })
+      const dSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.stochD, lineWidth: 1 })
+      kSeries.createPriceLine({ price: 80, color: 'rgba(239,68,68,0.6)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OB' })
+      kSeries.createPriceLine({ price: 20, color: 'rgba(34,197,94,0.6)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OS' })
+      stochSeriesRefs.current = { k: kSeries, d: dSeries }
+      stochChartRef.current = chart
+      const ro = new ResizeObserver(() => {
+        if (stochContainerRef.current) chart.applyOptions({ width: stochContainerRef.current.clientWidth })
+      })
+      stochContainerRef.current && ro.observe(stochContainerRef.current)
+    }
+    if (!hasStoch && stochChartRef.current) {
+      stochChartRef.current.remove()
+      stochChartRef.current = null
+      stochSeriesRefs.current = { k: null, d: null }
+    }
+  }, [hasStoch])
+
+  // ADX sub-chart lifecycle
+  useEffect(() => {
+    if (hasAdx && adxContainerRef.current && !adxChartRef.current) {
+      const chart = createChart(adxContainerRef.current, {
+        ...BASE_CHART_OPTIONS,
+        width: adxContainerRef.current.clientWidth,
+        height: 96,
+        timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
+        rightPriceScale: { ...BASE_CHART_OPTIONS.rightPriceScale, scaleMargins: { top: 0.1, bottom: 0.1 } },
+      })
+      const adxS   = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.adx,       lineWidth: 2 })
+      const plusS  = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.adxPlusDi,  lineWidth: 1 })
+      const minusS = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.adxMinusDi, lineWidth: 1 })
+      adxS.createPriceLine({ price: 25, color: 'rgba(139,92,246,0.5)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '25' })
+      adxSeriesRefs.current = { adx: adxS, plusDi: plusS, minusDi: minusS }
+      adxChartRef.current = chart
+      const ro = new ResizeObserver(() => {
+        if (adxContainerRef.current) chart.applyOptions({ width: adxContainerRef.current.clientWidth })
+      })
+      adxContainerRef.current && ro.observe(adxContainerRef.current)
+    }
+    if (!hasAdx && adxChartRef.current) {
+      adxChartRef.current.remove()
+      adxChartRef.current = null
+      adxSeriesRefs.current = { adx: null, plusDi: null, minusDi: null }
+    }
+  }, [hasAdx])
+
+  // ATR sub-chart lifecycle
+  useEffect(() => {
+    if (hasAtr && atrContainerRef.current && !atrChartRef.current) {
+      const chart = createChart(atrContainerRef.current, {
+        ...BASE_CHART_OPTIONS,
+        width: atrContainerRef.current.clientWidth,
+        height: 80,
+        timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
+        rightPriceScale: { ...BASE_CHART_OPTIONS.rightPriceScale, scaleMargins: { top: 0.1, bottom: 0.1 } },
+      })
+      atrSeriesRef.current = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.atr, lineWidth: 2 })
+      atrChartRef.current = chart
+      const ro = new ResizeObserver(() => {
+        if (atrContainerRef.current) chart.applyOptions({ width: atrContainerRef.current.clientWidth })
+      })
+      atrContainerRef.current && ro.observe(atrContainerRef.current)
+    }
+    if (!hasAtr && atrChartRef.current) {
+      atrChartRef.current.remove()
+      atrChartRef.current = null
+      atrSeriesRef.current = null
+    }
+  }, [hasAtr])
+
   // Sync sub-pane timescales with main chart
   useEffect(() => {
     const main = mainChartRef.current
@@ -228,10 +320,13 @@ export default function Chart() {
       if (!range) return
       rsiChartRef.current?.timeScale().setVisibleLogicalRange(range)
       macdChartRef.current?.timeScale().setVisibleLogicalRange(range)
+      stochChartRef.current?.timeScale().setVisibleLogicalRange(range)
+      adxChartRef.current?.timeScale().setVisibleLogicalRange(range)
+      atrChartRef.current?.timeScale().setVisibleLogicalRange(range)
     }
     main.timeScale().subscribeVisibleLogicalRangeChange(handler)
     return () => main.timeScale().unsubscribeVisibleLogicalRangeChange(handler)
-  }, [hasRsi, hasMacd])
+  }, [hasRsi, hasMacd, hasStoch, hasAdx, hasAtr])
 
   // ── Fibonacci ─────────────────────────────────────────────────────────────
 
@@ -393,6 +488,24 @@ export default function Chart() {
         const s = main.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false })
         s.setData(points.filter((pt) => pt.value != null).map((pt) => ({ time: toTime(pt), value: pt.value! })))
         seriesRef.current.overlays[key] = [s]
+
+      } else if (key === 'stoch') {
+        const { k: kl, d: dl } = stochSeriesRefs.current
+        const valid = points.filter((pt) => pt.k != null)
+        kl?.setData(valid.map((pt) => ({ time: toTime(pt), value: pt.k! })))
+        dl?.setData(valid.map((pt) => ({ time: toTime(pt), value: pt.d! })))
+
+      } else if (key === 'adx') {
+        const { adx: al, plusDi: pl, minusDi: nl } = adxSeriesRefs.current
+        const valid = points.filter((pt) => pt.adx != null)
+        al?.setData(valid.map((pt) => ({ time: toTime(pt), value: pt.adx! })))
+        pl?.setData(valid.map((pt) => ({ time: toTime(pt), value: pt.plus_di! })))
+        nl?.setData(valid.map((pt) => ({ time: toTime(pt), value: pt.minus_di! })))
+
+      } else if (key === 'atr' && atrSeriesRef.current) {
+        atrSeriesRef.current.setData(
+          points.filter((pt) => pt.value != null).map((pt) => ({ time: toTime(pt), value: pt.value! }))
+        )
       }
     }
   }
@@ -447,6 +560,38 @@ export default function Chart() {
             <span className="text-[10px] font-mono text-primary uppercase tracking-widest">MACD (12, 26, 9)</span>
           </div>
           <div ref={macdContainerRef} className="w-full" style={{ height: 112 }} />
+        </div>
+      )}
+      {hasStoch && (
+        <div className="border-t border-border flex-shrink-0">
+          <div className="flex items-center gap-2 px-3 py-1 bg-background">
+            <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: INDICATOR_COLORS.stochK }}>STOCH 14</span>
+            <span className="text-[10px] text-muted-foreground">%K / %D · 80 / 20</span>
+          </div>
+          <div ref={stochContainerRef} className="w-full" style={{ height: 96 }} />
+        </div>
+      )}
+      {hasAdx && (
+        <div className="border-t border-border flex-shrink-0">
+          <div className="flex items-center gap-2 px-3 py-1 bg-background">
+            <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: INDICATOR_COLORS.adx }}>ADX 14</span>
+            <span className="text-[10px] text-muted-foreground">
+              <span style={{ color: INDICATOR_COLORS.adxPlusDi }}>+DI</span>
+              {' / '}
+              <span style={{ color: INDICATOR_COLORS.adxMinusDi }}>−DI</span>
+              {' · strong >25'}
+            </span>
+          </div>
+          <div ref={adxContainerRef} className="w-full" style={{ height: 96 }} />
+        </div>
+      )}
+      {hasAtr && (
+        <div className="border-t border-border flex-shrink-0">
+          <div className="flex items-center gap-2 px-3 py-1 bg-background">
+            <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: INDICATOR_COLORS.atr }}>ATR 14</span>
+            <span className="text-[10px] text-muted-foreground">volatility</span>
+          </div>
+          <div ref={atrContainerRef} className="w-full" style={{ height: 80 }} />
         </div>
       )}
     </div>
