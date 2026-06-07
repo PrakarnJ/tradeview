@@ -10,11 +10,43 @@ export interface IndicatorParams {
   std?: number
 }
 
+export interface Alert {
+  id: string
+  symbol: string
+  price: number
+  direction: 'above' | 'below'
+  triggered: boolean
+}
+
+export interface Position {
+  id: string
+  symbol: string
+  qty: number
+  avgCost: number
+  date: string   // YYYY-MM-DD
+}
+
+export interface Drawing {
+  id: string
+  type: 'hline' | 'trendline'
+  color: string
+  price?: number                           // hline
+  p1?: { time: number; price: number }     // trendline anchor 1
+  p2?: { time: number; price: number }     // trendline anchor 2
+}
+
 interface AppState {
   activeSymbol: string
   period: string
   interval: string
   watchlist: string[]
+  alerts: Alert[]
+  positions: Position[]
+  symbolDrawings: Record<string, Drawing[]>   // per-symbol persistent drawings
+  drawingTool: 'hline' | 'trendline' | null
+  drawingPendingPoint: { time: number; price: number } | null
+  hlineColor: string
+  trendlineColor: string
   activeIndicators: Record<string, IndicatorParams>
   indicatorColors: Record<string, string>
   symbolLayouts: Record<string, Record<string, IndicatorParams>>   // per-symbol saved indicators
@@ -39,6 +71,19 @@ interface AppState {
   toggleIndicator: (name: string, params?: IndicatorParams) => void
   setIndicatorColor: (id: string, color: string) => void
   setIntervalConfig: (config: Record<string, IntervalMeta>) => void
+  addAlert: (symbol: string, price: number, direction: 'above' | 'below') => void
+  removeAlert: (id: string) => void
+  markAlertTriggered: (id: string) => void
+  reorderWatchlist: (symbols: string[]) => void
+  addPosition: (symbol: string, qty: number, avgCost: number, date: string) => void
+  removePosition: (id: string) => void
+  addDrawing: (drawing: Drawing) => void
+  removeDrawing: (id: string) => void
+  clearDrawings: () => void
+  setDrawingTool: (tool: 'hline' | 'trendline' | null) => void
+  setDrawingPendingPoint: (pt: { time: number; price: number } | null) => void
+  setHlineColor: (color: string) => void
+  setTrendlineColor: (color: string) => void
 
   toggleFibRetracement: () => void
   toggleFibExtension: () => void
@@ -53,6 +98,13 @@ export const useStore = create<AppState>()(
       period: '1y',
       interval: '1d',
       watchlist: ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "JPM", "V"],
+      alerts: [],
+      positions: [],
+      symbolDrawings: {},
+      drawingTool: null,
+      drawingPendingPoint: null,
+      hlineColor: '#F6C244',
+      trendlineColor: '#06B6D4',
       activeIndicators: {},
       indicatorColors: {},
       symbolLayouts: {},
@@ -76,10 +128,11 @@ export const useStore = create<AppState>()(
           // Save current symbol's indicators, restore new symbol's (or empty)
           symbolLayouts: { ...symbolLayouts, [activeSymbol]: activeIndicators },
           activeIndicators: symbolLayouts[symbol] ?? {},
-          // Clear Fibonacci state when switching symbols
+          // Clear drawing/Fibonacci state when switching symbols
           fibRetracementEnabled: false, fibRetracementPoints: null,
           fibExtensionEnabled: false,   fibExtensionPoints: null,
           fibDrawingTool: null,          fibPendingPoints: [],
+          drawingTool: null,            drawingPendingPoint: null,
         })
       },
 
@@ -122,6 +175,54 @@ export const useStore = create<AppState>()(
 
       setIntervalConfig: (config) => set({ intervalConfig: config }),
 
+      addAlert: (symbol, price, direction) =>
+        set((state) => ({
+          alerts: [
+            ...state.alerts,
+            { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, symbol, price, direction, triggered: false },
+          ],
+        })),
+
+      removeAlert: (id) =>
+        set((state) => ({ alerts: state.alerts.filter((a) => a.id !== id) })),
+
+      markAlertTriggered: (id) =>
+        set((state) => ({
+          alerts: state.alerts.map((a) => (a.id === id ? { ...a, triggered: true } : a)),
+        })),
+
+      reorderWatchlist: (symbols) => set({ watchlist: symbols }),
+
+      addPosition: (symbol, qty, avgCost, date) =>
+        set((state) => ({
+          positions: [
+            ...state.positions,
+            { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, symbol, qty, avgCost, date },
+          ],
+        })),
+
+      removePosition: (id) =>
+        set((state) => ({ positions: state.positions.filter((p) => p.id !== id) })),
+
+      addDrawing: (drawing) => {
+        const { activeSymbol, symbolDrawings } = get()
+        const current = symbolDrawings[activeSymbol] ?? []
+        set({ symbolDrawings: { ...symbolDrawings, [activeSymbol]: [...current, drawing] } })
+      },
+      removeDrawing: (id) => {
+        const { activeSymbol, symbolDrawings } = get()
+        const current = symbolDrawings[activeSymbol] ?? []
+        set({ symbolDrawings: { ...symbolDrawings, [activeSymbol]: current.filter((d) => d.id !== id) } })
+      },
+      clearDrawings: () => {
+        const { activeSymbol, symbolDrawings } = get()
+        set({ symbolDrawings: { ...symbolDrawings, [activeSymbol]: [] } })
+      },
+      setDrawingTool: (tool) => set({ drawingTool: tool, drawingPendingPoint: null }),
+      setDrawingPendingPoint: (pt) => set({ drawingPendingPoint: pt }),
+      setHlineColor: (color) => set({ hlineColor: color }),
+      setTrendlineColor: (color) => set({ trendlineColor: color }),
+
       toggleFibRetracement: () => {
         const { fibRetracementEnabled, fibRetracementPoints } = get()
         if (fibRetracementEnabled) {
@@ -156,19 +257,29 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'tradeview-store',
-      version: 3,
+      version: 6,
       migrate: (persisted: unknown, version: number) => {
-        const s = persisted as { watchlist?: string[]; activeIndicators?: Record<string, unknown>; indicatorColors?: Record<string, string>; symbolLayouts?: Record<string, unknown> }
+        const s = persisted as { watchlist?: string[]; activeIndicators?: Record<string, unknown>; indicatorColors?: Record<string, string>; symbolLayouts?: Record<string, unknown>; alerts?: Alert[]; positions?: Position[]; symbolDrawings?: Record<string, Drawing[]>; hlineColor?: string; trendlineColor?: string }
         const NON_US = /\.(BK|L|T|HK|SS|SZ|NS|BO|AX|TO|V)$|-USD$|-EUR$|-GBP$/i
         const filtered = (s.watchlist ?? []).filter((sym: string) => !NON_US.test(sym))
         return {
           ...s,
           watchlist: filtered.slice(0, 10),
           symbolLayouts: version < 2 ? {} : (s.symbolLayouts ?? {}),
+          alerts: version < 4 ? [] : (s.alerts ?? []),
+          positions: s.positions ?? [],
+          symbolDrawings: s.symbolDrawings ?? {},
+          hlineColor: s.hlineColor ?? '#F6C244',
+          trendlineColor: s.trendlineColor ?? '#06B6D4',
         }
       },
       partialize: (state) => ({
         watchlist: state.watchlist,
+        alerts: state.alerts,
+        positions: state.positions,
+        symbolDrawings: state.symbolDrawings,
+        hlineColor: state.hlineColor,
+        trendlineColor: state.trendlineColor,
         activeIndicators: state.activeIndicators,
         indicatorColors: state.indicatorColors,
         symbolLayouts: state.symbolLayouts,

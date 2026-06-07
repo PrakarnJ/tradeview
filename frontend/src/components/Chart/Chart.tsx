@@ -26,6 +26,13 @@ interface SeriesRefs {
   overlays: Record<string, ISeriesApi<SeriesType>[]>
 }
 
+const COMPARE_COLOR = '#A78BFA'
+
+interface ChartProps {
+  compareSymbol?: string
+  onCompareError?: () => void
+}
+
 const FIB_RETRACEMENT_LEVELS = [
   { ratio: 0,     label: '0.0%',  color: 'rgba(255,255,255,0.55)' },
   { ratio: 0.236, label: '23.6%', color: '#5b8ff9' },
@@ -67,7 +74,7 @@ const BASE_CHART_OPTIONS = {
   handleScale: true,
 }
 
-export default function Chart() {
+export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const rsiContainerRef = useRef<HTMLDivElement>(null)
   const macdContainerRef = useRef<HTMLDivElement>(null)
@@ -92,6 +99,7 @@ export default function Chart() {
   const stochSeriesRefs = useRef<{ k: LineS | null; d: LineS | null }>({ k: null, d: null })
   const adxSeriesRefs = useRef<{ adx: LineS | null; plusDi: LineS | null; minusDi: LineS | null }>({ adx: null, plusDi: null, minusDi: null })
   const atrSeriesRef = useRef<LineS | null>(null)
+  const compareSeriesRef = useRef<LineS | null>(null)
 
   const {
     activeSymbol, period, interval, activeIndicators, indicatorColors,
@@ -99,9 +107,12 @@ export default function Chart() {
     fibExtensionEnabled, fibExtensionPoints,
     fibDrawingTool, fibPendingPoints,
     addFibClick,
+    symbolDrawings, drawingTool,
   } = useStore()
   const [loading, setLoading] = useState(true)
   const fibLinesRef = useRef<IPriceLine[]>([])
+  const hlineDrawingsRef = useRef<Map<string, IPriceLine>>(new Map())
+  const trendlineDrawingsRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map())
 
   const hasRsi   = 'rsi'   in activeIndicators
   const hasMacd  = 'macd'  in activeIndicators
@@ -174,6 +185,7 @@ export default function Chart() {
       chart.remove()
       mainChartRef.current = null
       seriesRef.current = { candle: null, volume: null, overlays: {} }
+      compareSeriesRef.current = null
     }
   }, [])
 
@@ -376,6 +388,142 @@ export default function Chart() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fibRetracementEnabled, fibRetracementPoints, fibExtensionEnabled, fibExtensionPoints])
 
+  // ── Trend lines & H-Lines ─────────────────────────────────────────────────
+
+  const renderDrawings = useCallback(() => {
+    const main = mainChartRef.current
+    const candle = seriesRef.current.candle
+    if (!main || !candle) return
+
+    hlineDrawingsRef.current.forEach((pl) => { try { candle.removePriceLine(pl) } catch {} })
+    hlineDrawingsRef.current.clear()
+    trendlineDrawingsRef.current.forEach((s) => { try { main.removeSeries(s) } catch {} })
+    trendlineDrawingsRef.current.clear()
+
+    const { symbolDrawings: sd, activeSymbol: sym } = useStore.getState()
+    for (const d of (sd[sym] ?? [])) {
+      if (d.type === 'hline' && d.price !== undefined) {
+        const pl = candle.createPriceLine({
+          price: d.price, color: d.color, lineWidth: 1,
+          lineStyle: LineStyle.Solid, axisLabelVisible: true,
+          title: `H $${d.price.toFixed(2)}`,
+        })
+        hlineDrawingsRef.current.set(d.id, pl)
+      } else if (d.type === 'trendline' && d.p1 && d.p2) {
+        const s = main.addSeries(LineSeries, {
+          color: d.color, lineWidth: 1,
+          priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+        })
+        s.setData([
+          { time: d.p1.time as unknown as string, value: d.p1.price },
+          { time: d.p2.time as unknown as string, value: d.p2.price },
+        ])
+        trendlineDrawingsRef.current.set(d.id, s)
+      }
+    }
+  }, [])
+
+  // Re-render drawings whenever they change or symbol switches
+  useEffect(() => { renderDrawings() }, [symbolDrawings, activeSymbol, renderDrawings])
+
+  // Click handler for hline / trendline drawing modes
+  useEffect(() => {
+    const chart = mainChartRef.current
+    const candle = seriesRef.current.candle
+    if (!drawingTool || !chart || !candle) return
+
+    const handler = (param: Parameters<Parameters<typeof chart.subscribeClick>[0]>[0]) => {
+      if (!param.point || !param.time) return
+      const price = candle.coordinateToPrice(param.point.y)
+      if (price === null) return
+      const time = param.time as unknown as number
+      const store = useStore.getState()
+
+      if (store.drawingTool === 'hline') {
+        store.addDrawing({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          type: 'hline', color: store.hlineColor, price,
+        })
+      } else if (store.drawingTool === 'trendline') {
+        if (!store.drawingPendingPoint) {
+          store.setDrawingPendingPoint({ time, price })
+        } else {
+          store.addDrawing({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            type: 'trendline', color: store.trendlineColor,
+            p1: store.drawingPendingPoint,
+            p2: { time, price },
+          })
+          store.setDrawingPendingPoint(null)
+        }
+      }
+    }
+
+    chart.subscribeClick(handler)
+    return () => chart.unsubscribeClick(handler)
+  }, [drawingTool])
+
+  // ── Comparison overlay ───────────────────────────────────────────────────
+
+  useEffect(() => {
+    const main = mainChartRef.current
+
+    if (compareSeriesRef.current && main) {
+      try { main.removeSeries(compareSeriesRef.current) } catch {}
+      compareSeriesRef.current = null
+      main.priceScale('left').applyOptions({ visible: false })
+    }
+
+    if (!compareSymbol || !main) return
+
+    let ignored = false
+
+    fetchOHLCV(compareSymbol, period, interval)
+      .then((bars) => {
+        if (ignored) return
+        if (!bars.length || !mainChartRef.current) {
+          onCompareError?.()
+          toast({ title: `No data for ${compareSymbol}`, variant: 'destructive' })
+          return
+        }
+        const chart = mainChartRef.current
+        const baseClose = bars[0].close
+
+        const series = chart.addSeries(LineSeries, {
+          color: COMPARE_COLOR,
+          lineWidth: 2,
+          priceScaleId: 'left',
+          priceLineVisible: false,
+          lastValueVisible: true,
+          crosshairMarkerVisible: true,
+          title: compareSymbol,
+        })
+
+        chart.priceScale('left').applyOptions({
+          visible: true,
+          scaleMargins: { top: 0.1, bottom: 0.1 },
+          borderColor: CHART_COLORS.border,
+        })
+
+        series.setData(
+          bars.map((b) => ({
+            time: b.time as unknown as string,
+            value: (b.close / baseClose - 1) * 100,
+          }))
+        )
+
+        compareSeriesRef.current = series
+      })
+      .catch(() => {
+        if (!ignored) {
+          onCompareError?.()
+          toast({ title: `Cannot compare "${compareSymbol}"`, description: 'Symbol not found or unavailable', variant: 'destructive' })
+        }
+      })
+
+    return () => { ignored = true }
+  }, [compareSymbol, period, interval, onCompareError])
+
   // ─────────────────────────────────────────────────────────────────────────
 
   const loadData = useCallback(async () => {
@@ -418,6 +566,7 @@ export default function Chart() {
       }
 
       main.timeScale().fitContent()
+      renderDrawings()
     } catch (e) {
       console.error('Failed to load chart data:', e)
       toast({
@@ -538,7 +687,7 @@ export default function Chart() {
   return (
     <div className="flex flex-col w-full h-full">
       <div className="relative flex-1 w-full">
-        <div ref={containerRef} className="absolute inset-0" style={{ cursor: fibDrawingTool ? 'crosshair' : undefined }} />
+        <div ref={containerRef} className="absolute inset-0" style={{ cursor: (fibDrawingTool || drawingTool) ? 'crosshair' : undefined }} />
         {loading && (
           <div className="absolute inset-0 z-10 bg-background">
             <ChartSkeleton />

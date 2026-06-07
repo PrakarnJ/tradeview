@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { BarChart2, MousePointer2, RefreshCw } from 'lucide-react'
+import { BarChart2, MousePointer2, RefreshCw, Minus, TrendingUp, X, Trash2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetHeader } from '@/components/ui/sheet'
@@ -128,13 +128,23 @@ function emaColor(period: number): string {
 
 export default function IndicatorPanel({ open, onClose }: IndicatorPanelProps) {
   const {
+    activeSymbol,
     activeIndicators, toggleIndicator, indicatorColors, setIndicatorColor,
     fibRetracementEnabled, fibRetracementPoints,
     fibExtensionEnabled, fibExtensionPoints,
     fibDrawingTool, fibPendingPoints,
     toggleFibRetracement, toggleFibExtension, startFibDraw,
+    symbolDrawings, drawingTool, drawingPendingPoint,
+    hlineColor, trendlineColor,
+    addDrawing, removeDrawing, clearDrawings, setDrawingTool, setHlineColor, setTrendlineColor,
   } = useStore()
   const fibAnyActive = fibRetracementEnabled || fibExtensionEnabled
+
+  const drawings = symbolDrawings[activeSymbol] ?? []
+  const hlines = drawings.filter((d) => d.type === 'hline')
+  const trendlines = drawings.filter((d) => d.type === 'trendline')
+  const hlineColorRef = useRef<HTMLInputElement>(null)
+  const trendlineColorRef = useRef<HTMLInputElement>(null)
 
   const [slotPeriods, setSlotPeriods] = useState<Record<string, number>>(() =>
     Object.fromEntries(
@@ -235,9 +245,125 @@ export default function IndicatorPanel({ open, onClose }: IndicatorPanelProps) {
 
           <Separator className="my-2" />
 
-          {/* Fibonacci Drawing Tools */}
+          {/* Drawing Tools */}
           <div className="px-4 pt-1 pb-1">
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Drawing Tools</p>
+          </div>
+
+          {/* H-Line */}
+          <div className="px-4 py-2.5 flex flex-col gap-2 border-l-2 border-transparent">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Minus className="w-3.5 h-3.5 text-muted-foreground" />
+                <span className="text-[11px] font-medium text-foreground uppercase tracking-wider">Horizontal Line</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  style={{ backgroundColor: hlineColor }}
+                  className="w-4 h-4 rounded border border-white/20 flex-shrink-0"
+                  onClick={() => hlineColorRef.current?.click()}
+                  title="Line color"
+                />
+                <input ref={hlineColorRef} type="color" value={hlineColor} className="sr-only" onChange={(e) => setHlineColor(e.target.value)} />
+                <button
+                  onClick={() => setDrawingTool(drawingTool === 'hline' ? null : 'hline')}
+                  className={cn(
+                    'flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors',
+                    drawingTool === 'hline'
+                      ? 'bg-primary text-white'
+                      : 'bg-surface-2 text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {drawingTool === 'hline'
+                    ? <><MousePointer2 className="w-3 h-3" /> Click chart</>
+                    : 'Draw'}
+                </button>
+              </div>
+            </div>
+            {hlines.length > 0 && (
+              <div className="space-y-1 pl-1">
+                {hlines.map((d) => (
+                  <div key={d.id} className="flex items-center gap-2 text-[10px]">
+                    <span className="w-6 border-t" style={{ borderColor: d.color }} />
+                    <span className="flex-1 font-mono text-muted-foreground">${d.price!.toFixed(2)}</span>
+                    <button onClick={() => removeDrawing(d.id)} className="text-muted-foreground hover:text-bear transition-colors">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Trend Line */}
+          <div className="px-4 py-2.5 flex flex-col gap-2 border-l-2 border-transparent">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5 text-muted-foreground" />
+                <span className="text-[11px] font-medium text-foreground uppercase tracking-wider">Trend Line</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  style={{ backgroundColor: trendlineColor }}
+                  className="w-4 h-4 rounded border border-white/20 flex-shrink-0"
+                  onClick={() => trendlineColorRef.current?.click()}
+                  title="Line color"
+                />
+                <input ref={trendlineColorRef} type="color" value={trendlineColor} className="sr-only" onChange={(e) => setTrendlineColor(e.target.value)} />
+                <button
+                  onClick={() => setDrawingTool(drawingTool === 'trendline' ? null : 'trendline')}
+                  className={cn(
+                    'flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors',
+                    drawingTool === 'trendline'
+                      ? 'bg-primary text-white'
+                      : 'bg-surface-2 text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {drawingTool === 'trendline'
+                    ? <><MousePointer2 className="w-3 h-3" /> {drawingPendingPoint ? 'Click P2' : 'Click P1'}</>
+                    : 'Draw'}
+                </button>
+              </div>
+            </div>
+            {drawingTool === 'trendline' && drawingPendingPoint && (
+              <div className="flex items-center gap-1.5 text-[10px] text-primary animate-pulse pl-1">
+                <MousePointer2 className="w-3 h-3 flex-shrink-0" />
+                P1 ${drawingPendingPoint.price.toFixed(2)} set · click P2 on chart
+              </div>
+            )}
+            {trendlines.length > 0 && (
+              <div className="space-y-1 pl-1">
+                {trendlines.map((d) => (
+                  <div key={d.id} className="flex items-center gap-2 text-[10px]">
+                    <span className="w-4 border-t" style={{ borderColor: d.color }} />
+                    <span className="flex-1 font-mono text-muted-foreground">
+                      ${d.p1!.price.toFixed(2)} → ${d.p2!.price.toFixed(2)}
+                    </span>
+                    <button onClick={() => removeDrawing(d.id)} className="text-muted-foreground hover:text-bear transition-colors">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {drawings.length > 0 && (
+            <div className="px-4 pb-2">
+              <button
+                onClick={() => clearDrawings()}
+                className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-bear transition-colors"
+              >
+                <Trash2 className="w-3 h-3" /> Clear all drawings
+              </button>
+            </div>
+          )}
+
+          <Separator className="my-1" />
+
+          {/* Fibonacci Drawing Tools */}
+          <div className="px-4 pt-1 pb-1">
+            <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Fibonacci</p>
           </div>
 
           {/* Retracement — 2 points */}

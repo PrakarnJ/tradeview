@@ -1,10 +1,13 @@
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import anthropic
 from fastapi import APIRouter, HTTPException, Query
 
+from routers.fundamentals import get_fundamentals
+from routers.news import get_news
 from services.indicators import compute_bbands, compute_macd, compute_rsi, compute_sma
 from services.yahoo import fetch_ohlcv
 
@@ -22,7 +25,7 @@ def _get_client() -> anthropic.Anthropic:
     return _client
 
 
-_SYSTEM = """You are an expert stock market technical analyst. Analyze the provided market data and give a concise trading recommendation.
+_SYSTEM = """You are an expert stock market analyst specializing in both technical and fundamental analysis. Analyze the provided market data — including price action, technical indicators, company fundamentals, and recent news — to give a concise, multi-factor trading recommendation.
 
 Respond with ONLY a valid JSON object in this exact format — no markdown fences, no prose before or after:
 {
@@ -41,9 +44,9 @@ Field rules:
 - sell_target: take-profit target for BUY, or short entry/exit target for SELL
 - stop_loss: price level to exit if the trade moves against you
 - risk_reward: potential gain divided by potential loss (null if HOLD)
-- signals: exactly 3-5 key technical signals (momentum, trend, volume, pattern)
-- rationale: concise explanation referencing specific indicator values
-- Base analysis strictly on the provided data"""
+- signals: exactly 3-5 key signals — draw from technicals, fundamentals, and news as appropriate
+- rationale: concise explanation referencing specific data points from any of the three data sources
+- Base analysis on all provided data; weigh technicals, fundamentals, and news together"""
 
 
 def _fmt_bars(bars: list[dict], n: int = 30) -> str:
@@ -57,6 +60,67 @@ def _fmt_bars(bars: list[dict], n: int = 30) -> str:
     return "\n".join(lines)
 
 
+def _fmt_fundamentals(f: dict) -> str:
+    v = f.get("valuation", {})
+    p = f.get("profitability", {})
+    g = f.get("growth", {})
+    h = f.get("health", {})
+    m = f.get("market", {})
+
+    def mcap(val):
+        if val is None:
+            return "N/A"
+        return f"${val/1e9:.1f}B" if val >= 1e9 else f"${val/1e6:.0f}M"
+
+    def pct(val):
+        return f"{val:.1f}%" if val is not None else "N/A"
+
+    def num(val, prefix=""):
+        return f"{prefix}{val}" if val is not None else "N/A"
+
+    return "\n".join([
+        f"- Company: {f.get('name', 'N/A')} | Sector: {f.get('sector', 'N/A')} | Industry: {f.get('industry', 'N/A')}",
+        f"- Market Cap: {mcap(v.get('market_cap'))} | Beta: {num(m.get('beta'))}",
+        f"- Valuation: P/E {num(v.get('trailing_pe'))} | Fwd P/E {num(v.get('forward_pe'))} | PEG {num(v.get('peg_ratio'))} | P/S {num(v.get('price_to_sales'))} | EV/EBITDA {num(v.get('ev_to_ebitda'))}",
+        f"- Profitability: Gross Margin {pct(p.get('gross_margin'))} | Net Margin {pct(p.get('net_margin'))} | ROE {pct(p.get('roe'))} | EPS TTM {num(p.get('eps_ttm'), '$')}",
+        f"- Growth: Revenue YoY {pct(g.get('revenue_growth_yoy'))} | Earnings YoY {pct(g.get('earnings_growth_yoy'))}",
+        f"- Health: D/E {num(h.get('debt_to_equity'))} | Current Ratio {num(h.get('current_ratio'))}",
+        f"- 52W Range: ${num(m.get('fifty_two_week_low'))} – ${num(m.get('fifty_two_week_high'))}",
+    ])
+
+
+def _fmt_news(news: list, n: int = 5) -> str:
+    now = time.time()
+    lines = []
+    for i, item in enumerate(news[:n], 1):
+        age = ""
+        if item.get("published_at"):
+            diff = now - item["published_at"]
+            if diff < 3600:
+                age = f" ({int(diff / 60)}m ago)"
+            elif diff < 86400:
+                age = f" ({int(diff / 3600)}h ago)"
+            else:
+                age = f" ({int(diff / 86400)}d ago)"
+        pub = f" — {item['publisher']}" if item.get("publisher") else ""
+        lines.append(f'{i}. "{item["title"]}"{pub}{age}')
+    return "\n".join(lines) if lines else "No recent news available."
+
+
+def _safe_fundamentals(symbol: str) -> dict | None:
+    try:
+        return get_fundamentals(symbol=symbol)
+    except Exception:
+        return None
+
+
+def _safe_news(symbol: str) -> list:
+    try:
+        return get_news(symbol=symbol).get("news", [])
+    except Exception:
+        return []
+
+
 @router.get("/ai-analysis")
 def get_ai_analysis(
     symbol: str = Query(..., description="Ticker symbol"),
@@ -68,7 +132,15 @@ def get_ai_analysis(
     if entry and time.time() < entry[0]:
         return entry[1]
 
-    bars = fetch_ohlcv(symbol.upper(), period, interval)
+    sym = symbol.upper()
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        fut_bars = ex.submit(fetch_ohlcv, sym, period, interval)
+        fut_fund = ex.submit(_safe_fundamentals, sym)
+        fut_news = ex.submit(_safe_news, sym)
+        bars = fut_bars.result()
+        fund_data = fut_fund.result()
+        news_data = fut_news.result()
+
     if not bars:
         raise HTTPException(status_code=404, detail=f"No data for {symbol}")
 
@@ -95,10 +167,10 @@ def get_ai_analysis(
     macd_data = compute_macd(bars, 12, 26, 9)
     macd = macd_data[-1] if macd_data else None
 
-    prompt = f"""Analyze {symbol.upper()} and provide a trading recommendation.
+    prompt = f"""Analyze {sym} and provide a multi-factor trading recommendation.
 
 CURRENT PRICE:
-- Symbol: {symbol.upper()}
+- Symbol: {sym}
 - Close: ${cur['close']:.2f}  Previous: ${prev['close']:.2f}  Change: {change_pct:+.2f}%
 - High: ${cur['high']:.2f}  Low: ${cur['low']:.2f}  Volume: {cur['volume']:,}
 
@@ -115,6 +187,18 @@ TECHNICAL INDICATORS:
     if macd:
         prompt += f"""
 - MACD: {macd['macd']:+.4f}  Signal: {macd['signal']:+.4f}  Histogram: {macd['histogram']:+.4f}"""
+
+    if fund_data:
+        prompt += f"""
+
+COMPANY FUNDAMENTALS:
+{_fmt_fundamentals(fund_data)}"""
+
+    if news_data:
+        prompt += f"""
+
+RECENT NEWS (top 5 headlines):
+{_fmt_news(news_data, 5)}"""
 
     prompt += f"""
 

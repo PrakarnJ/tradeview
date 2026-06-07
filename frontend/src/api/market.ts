@@ -142,6 +142,7 @@ export interface NewsItem {
   publisher: string | null
   link: string
   published_at: number | null
+  sentiment: 'bullish' | 'bearish' | 'neutral'
 }
 
 export async function fetchNews(symbol: string): Promise<NewsItem[]> {
@@ -242,5 +243,19 @@ export async function fetchTvRatings(symbols: string[]): Promise<TvRatingsRespon
     params: { symbols: symbols.join(',') },
     timeout: 60000,
   })
+  return res.data
+}
+
+export interface CalendarEvent {
+  title: string
+  date: string
+  time: string
+  impact: 'High' | 'Medium'
+  forecast: string
+  previous: string
+}
+
+export async function fetchCalendar(): Promise<CalendarEvent[]> {
+  const res = await client.get('/api/calendar')
   return res.data
 }
