@@ -1,6 +1,8 @@
+import { useState, useEffect } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getMarketStatus } from '@/lib/market'
 
 interface TopBarProps {
@@ -10,6 +12,14 @@ interface TopBarProps {
 
 export default function TopBar({ onSearchOpen, onScreenerOpen }: TopBarProps) {
   const isOpen = getMarketStatus()
+  const [apiVersion, setApiVersion] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetch(`${import.meta.env.VITE_API_URL}/health`)
+      .then(r => r.json())
+      .then(d => setApiVersion(d.version ?? null))
+      .catch(() => {})
+  }, [])
 
   return (
     <header className="flex items-center justify-between px-4 h-12 bg-surface-1 border-b border-border flex-shrink-0">
@@ -48,6 +58,17 @@ export default function TopBar({ onSearchOpen, onScreenerOpen }: TopBarProps) {
         <Badge variant={isOpen ? 'open' : 'closed'}>
           {isOpen ? '● MARKET OPEN' : '○ MARKET CLOSED'}
         </Badge>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="text-[10px] text-muted-foreground/60 font-mono cursor-default select-none hidden sm:block">
+              v{__APP_VERSION__}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="text-xs font-mono">
+            <p>Frontend&nbsp;&nbsp;v{__APP_VERSION__}</p>
+            <p>API&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{apiVersion ? `v${apiVersion}` : '…'}</p>
+          </TooltipContent>
+        </Tooltip>
       </div>
     </header>
   )

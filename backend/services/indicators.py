@@ -150,6 +150,41 @@ def compute_vwap(bars: list[dict]) -> list[dict]:
     return result
 
 
+def compute_buysell(bars: list[dict]) -> list[dict]:
+    """MACD signal-line crossover: BUY when MACD crosses above its signal line, SELL when below."""
+    closes  = pd.Series([b["close"] for b in bars])
+    times   = [b["time"] for b in bars]
+    prices  = [b["close"] for b in bars]
+
+    macd_df = ta.macd(closes, fast=12, slow=26, signal=9)
+    if macd_df is None or macd_df.empty:
+        return []
+
+    macd_col   = next((c for c in macd_df.columns if c.startswith("MACD_")), None)
+    signal_col = next((c for c in macd_df.columns if c.startswith("MACDs")), None)
+    if not macd_col or not signal_col:
+        return []
+
+    macd_vals   = macd_df[macd_col].tolist()
+    signal_vals = macd_df[signal_col].tolist()
+
+    result   = []
+    prev_m   = None
+    prev_s   = None
+    for t, price, m, s in zip(times, prices, macd_vals, signal_vals):
+        if pd.isna(m) or pd.isna(s):
+            prev_m = prev_s = None
+            continue
+        fm, fs = float(m), float(s)
+        if prev_m is not None and prev_s is not None:
+            if prev_m <= prev_s and fm > fs:                       # MACD crossed above signal
+                result.append({"time": t, "buysell": "buy",  "price": round(float(price), 4)})
+            elif prev_m >= prev_s and fm < fs:                     # MACD crossed below signal
+                result.append({"time": t, "buysell": "sell", "price": round(float(price), 4)})
+        prev_m, prev_s = fm, fs
+    return result
+
+
 def compute_indicators(bars: list[dict], indicators: list[str]) -> dict:
     result: dict = {}
     for ind in indicators:
@@ -173,6 +208,8 @@ def compute_indicators(bars: list[dict], indicators: list[str]) -> dict:
                 result[ind] = compute_stoch(bars)
             elif ind == "adx":
                 result[ind] = compute_adx(bars)
+            elif ind == "buysell":
+                result[ind] = compute_buysell(bars)
         except Exception:
             result[ind] = []
     return result

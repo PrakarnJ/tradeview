@@ -98,6 +98,7 @@ type SlotDef = {
   label: string
   description: string
   defaultPeriod?: number
+  hideColorPicker?: boolean
 }
 
 const OVERLAY_DEFS: SlotDef[] = [
@@ -108,6 +109,7 @@ const OVERLAY_DEFS: SlotDef[] = [
   { slotKey: 'ema_1', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 26 },
   { slotKey: 'bbands', type: 'bbands', label: 'Bollinger Bands', description: 'Period 20, StdDev 2' },
   { slotKey: 'vwap', type: 'vwap', label: 'VWAP', description: 'Volume Weighted Average Price' },
+  { slotKey: 'buysell', type: 'buysell', label: 'Buy/Sell Signals', description: 'MACD(12/26/9) signal-line cross · ↑ buy  ↓ sell', hideColorPicker: true },
 ]
 
 const OSCILLATOR_DEFS: SlotDef[] = [
@@ -221,7 +223,7 @@ export default function IndicatorPanel({ open, onClose }: IndicatorPanelProps) {
                 onToggle={() => handleToggle(def)}
                 period={def.defaultPeriod !== undefined ? slotPeriods[def.slotKey] : undefined}
                 onPeriodChange={def.defaultPeriod !== undefined ? (p) => handlePeriodChange(def, p) : undefined}
-                onColorChange={(c) => setIndicatorColor(id, c)}
+                onColorChange={def.hideColorPicker ? undefined : (c) => setIndicatorColor(id, c)}
               />
             )
           })}

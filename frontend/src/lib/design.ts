@@ -36,6 +36,8 @@ export const INDICATOR_COLORS = {
   adx: '#8B5CF6',
   adxPlusDi: '#22C55E',
   adxMinusDi: '#EF4444',
+  buySellBuy:  '#22C55E',
+  buySellSell: '#EF4444',
 } as const
 
 export const INDICATOR_COLOR_MAP: Record<string, string> = {

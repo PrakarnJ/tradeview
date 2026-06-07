@@ -11,6 +11,9 @@ import {
   type SeriesType,
   type LogicalRange,
   type IPriceLine,
+  createSeriesMarkers,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
 } from 'lightweight-charts'
 import { useStore } from '@/store'
 import { fetchOHLCV, fetchIndicators, type IndicatorPoint } from '@/api/market'
@@ -24,6 +27,7 @@ interface SeriesRefs {
   candle: ISeriesApi<'Candlestick'> | null
   volume: ISeriesApi<'Histogram'> | null
   overlays: Record<string, ISeriesApi<SeriesType>[]>
+  signalMarkersPlugin: ISeriesMarkersPluginApi<string> | null
 }
 
 const COMPARE_COLOR = '#A78BFA'
@@ -89,7 +93,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   const adxChartRef = useRef<IChartApi | null>(null)
   const atrChartRef = useRef<IChartApi | null>(null)
 
-  const seriesRef = useRef<SeriesRefs>({ candle: null, volume: null, overlays: {} })
+  const seriesRef = useRef<SeriesRefs>({ candle: null, volume: null, overlays: {}, signalMarkersPlugin: null })
   const rsiSeriesRef = useRef<LineS | null>(null)
   const macdSeriesRefs = useRef<{
     macd: LineS | null
@@ -414,10 +418,11 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
           color: d.color, lineWidth: 1,
           priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
         })
-        s.setData([
-          { time: d.p1.time as unknown as string, value: d.p1.price },
-          { time: d.p2.time as unknown as string, value: d.p2.price },
-        ])
+        const pts = [
+          { time: d.p1.time, value: d.p1.price },
+          { time: d.p2.time, value: d.p2.price },
+        ].sort((a, b) => a.time - b.time)
+        s.setData(pts.map((p) => ({ time: p.time as unknown as string, value: p.value })))
         trendlineDrawingsRef.current.set(d.id, s)
       }
     }
@@ -557,6 +562,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
         try { main.removeSeries(s) } catch {}
       })
       seriesRef.current.overlays = {}
+      seriesRef.current.signalMarkersPlugin?.setMarkers([])
 
       // Fetch and render indicators
       const indicatorKeys = Object.keys(activeIndicators)
@@ -637,6 +643,25 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
         const s = main.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false })
         s.setData(points.filter((pt) => pt.value != null).map((pt) => ({ time: toTime(pt), value: pt.value! })))
         seriesRef.current.overlays[key] = [s]
+
+      } else if (key === 'buysell') {
+        const candle = seriesRef.current.candle
+        if (!candle) return
+        const markers: SeriesMarker<string>[] = points
+          .filter((pt) => pt.buysell != null)
+          .map((pt) => ({
+            time: toTime(pt),
+            position: pt.buysell === 'buy' ? 'belowBar' : 'aboveBar',
+            color: pt.buysell === 'buy' ? INDICATOR_COLORS.buySellBuy : INDICATOR_COLORS.buySellSell,
+            shape: pt.buysell === 'buy' ? 'arrowUp' : 'arrowDown',
+            text: pt.buysell === 'buy' ? 'B' : 'S',
+            size: 1,
+          }))
+        if (!seriesRef.current.signalMarkersPlugin) {
+          seriesRef.current.signalMarkersPlugin = createSeriesMarkers(candle, markers)
+        } else {
+          seriesRef.current.signalMarkersPlugin.setMarkers(markers)
+        }
 
       } else if (key === 'stoch') {
         const { k: kl, d: dl } = stochSeriesRefs.current

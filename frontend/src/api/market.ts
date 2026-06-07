@@ -42,6 +42,7 @@ export interface IndicatorPoint {
   adx?: number
   plus_di?: number
   minus_di?: number
+  buysell?: 'buy' | 'sell'
 }
 
 export async function fetchOHLCV(

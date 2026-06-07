@@ -26,6 +26,13 @@ export interface Position {
   date: string   // YYYY-MM-DD
 }
 
+export interface SymbolFib {
+  retracementEnabled: boolean
+  retracementPoints: [number, number] | null
+  extensionEnabled: boolean
+  extensionPoints: [number, number, number] | null
+}
+
 export interface Drawing {
   id: string
   type: 'hline' | 'trendline'
@@ -50,6 +57,7 @@ interface AppState {
   activeIndicators: Record<string, IndicatorParams>
   indicatorColors: Record<string, string>
   symbolLayouts: Record<string, Record<string, IndicatorParams>>   // per-symbol saved indicators
+  symbolFibonacci: Record<string, SymbolFib>                       // per-symbol saved fibonacci
   intervalConfig: Record<string, IntervalMeta> | null
 
   crosshairBar: OHLCVBar | null
@@ -108,6 +116,7 @@ export const useStore = create<AppState>()(
       activeIndicators: {},
       indicatorColors: {},
       symbolLayouts: {},
+      symbolFibonacci: {},
       intervalConfig: null,
 
       crosshairBar: null,
@@ -121,18 +130,39 @@ export const useStore = create<AppState>()(
       fibPendingPoints: [],
 
       setSymbol: (symbol) => {
-        const { activeSymbol, activeIndicators, symbolLayouts } = get()
+        const {
+          activeSymbol, activeIndicators, symbolLayouts,
+          fibRetracementEnabled, fibRetracementPoints,
+          fibExtensionEnabled, fibExtensionPoints,
+          symbolFibonacci,
+        } = get()
         if (symbol === activeSymbol) return
+        const restoredFib = symbolFibonacci[symbol] ?? {
+          retracementEnabled: false,
+          retracementPoints: null,
+          extensionEnabled: false,
+          extensionPoints: null,
+        }
         set({
           activeSymbol: symbol,
-          // Save current symbol's indicators, restore new symbol's (or empty)
           symbolLayouts: { ...symbolLayouts, [activeSymbol]: activeIndicators },
           activeIndicators: symbolLayouts[symbol] ?? {},
-          // Clear drawing/Fibonacci state when switching symbols
-          fibRetracementEnabled: false, fibRetracementPoints: null,
-          fibExtensionEnabled: false,   fibExtensionPoints: null,
-          fibDrawingTool: null,          fibPendingPoints: [],
-          drawingTool: null,            drawingPendingPoint: null,
+          symbolFibonacci: {
+            ...symbolFibonacci,
+            [activeSymbol]: {
+              retracementEnabled: fibRetracementEnabled,
+              retracementPoints: fibRetracementPoints,
+              extensionEnabled: fibExtensionEnabled,
+              extensionPoints: fibExtensionPoints,
+            },
+          },
+          fibRetracementEnabled: restoredFib.retracementEnabled,
+          fibRetracementPoints:  restoredFib.retracementPoints,
+          fibExtensionEnabled:   restoredFib.extensionEnabled,
+          fibExtensionPoints:    restoredFib.extensionPoints,
+          // Transient draw-in-progress state — always reset on symbol switch
+          fibDrawingTool: null, fibPendingPoints: [],
+          drawingTool: null,    drawingPendingPoint: null,
         })
       },
 
@@ -257,7 +287,7 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'tradeview-store',
-      version: 6,
+      version: 8,
       migrate: (persisted: unknown, version: number) => {
         const s = persisted as { watchlist?: string[]; activeIndicators?: Record<string, unknown>; indicatorColors?: Record<string, string>; symbolLayouts?: Record<string, unknown>; alerts?: Alert[]; positions?: Position[]; symbolDrawings?: Record<string, Drawing[]>; hlineColor?: string; trendlineColor?: string }
         const NON_US = /\.(BK|L|T|HK|SS|SZ|NS|BO|AX|TO|V)$|-USD$|-EUR$|-GBP$/i
@@ -271,9 +301,13 @@ export const useStore = create<AppState>()(
           symbolDrawings: s.symbolDrawings ?? {},
           hlineColor: s.hlineColor ?? '#F6C244',
           trendlineColor: s.trendlineColor ?? '#06B6D4',
+          symbolFibonacci: (s as { symbolFibonacci?: Record<string, SymbolFib> }).symbolFibonacci ?? {},
         }
       },
       partialize: (state) => ({
+        activeSymbol: state.activeSymbol,
+        period: state.period,
+        interval: state.interval,
         watchlist: state.watchlist,
         alerts: state.alerts,
         positions: state.positions,
@@ -283,6 +317,7 @@ export const useStore = create<AppState>()(
         activeIndicators: state.activeIndicators,
         indicatorColors: state.indicatorColors,
         symbolLayouts: state.symbolLayouts,
+        symbolFibonacci: state.symbolFibonacci,
       }),
     }
   )

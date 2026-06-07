@@ -3,7 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from routers import ohlcv, indicators, search, config, fundamentals, news, earnings, screener, premarket, ai_analysis, calendar, ws_quotes
 
-app = FastAPI(title="TradeView API", version="1.0.0")
+API_VERSION = "1.2.0"
+
+app = FastAPI(title="TradeView API", version=API_VERSION)
 
 app.add_middleware(
     CORSMiddleware,
@@ -34,4 +36,4 @@ app.include_router(ws_quotes.router)
 
 @app.get("/health")
 async def health():
-    return {"status": "ok"}
+    return {"status": "ok", "version": API_VERSION}
