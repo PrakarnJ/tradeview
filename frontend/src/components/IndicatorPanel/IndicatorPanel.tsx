@@ -105,11 +105,14 @@ const OVERLAY_DEFS: SlotDef[] = [
   { slotKey: 'sma_0', type: 'sma', label: 'SMA', description: 'Simple Moving Average', defaultPeriod: 20 },
   { slotKey: 'sma_1', type: 'sma', label: 'SMA', description: 'Simple Moving Average', defaultPeriod: 50 },
   { slotKey: 'sma_2', type: 'sma', label: 'SMA', description: 'Simple Moving Average', defaultPeriod: 200 },
-  { slotKey: 'ema_0', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 12 },
-  { slotKey: 'ema_1', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 26 },
+  { slotKey: 'ema_0', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 10 },
+  { slotKey: 'ema_1', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 34 },
+  { slotKey: 'ema_2', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 89 },
+  { slotKey: 'ema_3', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 200 },
   { slotKey: 'bbands', type: 'bbands', label: 'Bollinger Bands', description: 'Period 20, StdDev 2' },
   { slotKey: 'vwap', type: 'vwap', label: 'VWAP', description: 'Volume Weighted Average Price' },
   { slotKey: 'buysell', type: 'buysell', label: 'Buy/Sell Signals', description: 'MACD(12/26/9) signal-line cross · ↑ buy  ↓ sell', hideColorPicker: true },
+  { slotKey: 'signal_combined', type: 'signal_combined', label: 'Combined Signal', description: 'EMA(12/26) + RSI(14) + MACD · 2/3 conditions · ↑ B+ strong  ↑ B!! max', hideColorPicker: true },
 ]
 
 const OSCILLATOR_DEFS: SlotDef[] = [
@@ -117,7 +120,8 @@ const OSCILLATOR_DEFS: SlotDef[] = [
   { slotKey: 'macd',  type: 'macd',  label: 'MACD',        description: 'Moving Avg Convergence · 12/26/9' },
   { slotKey: 'stoch', type: 'stoch', label: 'Stochastic',  description: '%K/%D momentum oscillator · 14/3 · OB/OS 80/20' },
   { slotKey: 'adx',   type: 'adx',   label: 'ADX',         description: 'Trend strength + ±DI · Period 14 · Strong >25' },
-  { slotKey: 'atr',   type: 'atr',   label: 'ATR',         description: 'Average True Range · volatility · Period 14' },
+  { slotKey: 'atr',      type: 'atr',      label: 'ATR',         description: 'Average True Range · volatility · Period 14' },
+  { slotKey: 'stochrsi', type: 'stochrsi', label: 'StochRSI',    description: 'Stochastic applied to RSI · 14/3/3 · OB/OS 80/20' },
 ]
 
 function smaColor(period: number): string {
@@ -125,7 +129,10 @@ function smaColor(period: number): string {
 }
 
 function emaColor(period: number): string {
-  return period <= 12 ? INDICATOR_COLORS.ema12 : INDICATOR_COLORS.ema26
+  if (period <= 10) return INDICATOR_COLORS.ema10
+  if (period <= 34) return INDICATOR_COLORS.ema34
+  if (period <= 89) return INDICATOR_COLORS.ema89
+  return INDICATOR_COLORS.ema200
 }
 
 export default function IndicatorPanel({ open, onClose }: IndicatorPanelProps) {

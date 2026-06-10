@@ -113,8 +113,11 @@ export const useStore = create<AppState>()(
       drawingPendingPoint: null,
       hlineColor: '#F6C244',
       trendlineColor: '#06B6D4',
-      activeIndicators: {},
-      indicatorColors: {},
+      activeIndicators: { ema_10: {}, ema_34: {}, ema_89: {}, ema_200: {}, macd: {}, stochrsi: {} },
+      indicatorColors: {
+        ema_10: '#F1F5F9', ema_34: '#EAB308', ema_89: '#60A5FA', ema_200: '#F97316',
+        stochrsi: '#A78BFA',
+      },
       symbolLayouts: {},
       symbolFibonacci: {},
       intervalConfig: null,
@@ -287,11 +290,13 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'tradeview-store',
-      version: 8,
+      version: 9,
       migrate: (persisted: unknown, version: number) => {
         const s = persisted as { watchlist?: string[]; activeIndicators?: Record<string, unknown>; indicatorColors?: Record<string, string>; symbolLayouts?: Record<string, unknown>; alerts?: Alert[]; positions?: Position[]; symbolDrawings?: Record<string, Drawing[]>; hlineColor?: string; trendlineColor?: string }
         const NON_US = /\.(BK|L|T|HK|SS|SZ|NS|BO|AX|TO|V)$|-USD$|-EUR$|-GBP$/i
         const filtered = (s.watchlist ?? []).filter((sym: string) => !NON_US.test(sym))
+        const defaultIndicators = { ema_10: {}, ema_34: {}, ema_89: {}, ema_200: {}, macd: {}, stochrsi: {} }
+        const defaultColors = { ema_10: '#F1F5F9', ema_34: '#EAB308', ema_89: '#60A5FA', ema_200: '#F97316', stochrsi: '#A78BFA' }
         return {
           ...s,
           watchlist: filtered.slice(0, 10),
@@ -302,6 +307,8 @@ export const useStore = create<AppState>()(
           hlineColor: s.hlineColor ?? '#F6C244',
           trendlineColor: s.trendlineColor ?? '#06B6D4',
           symbolFibonacci: (s as { symbolFibonacci?: Record<string, SymbolFib> }).symbolFibonacci ?? {},
+          activeIndicators: version < 9 ? defaultIndicators : (s.activeIndicators ?? defaultIndicators),
+          indicatorColors: { ...(s.indicatorColors ?? {}), ...defaultColors },
         }
       },
       partialize: (state) => ({

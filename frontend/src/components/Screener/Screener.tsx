@@ -1,11 +1,11 @@
 import { useEffect, useState, useMemo } from 'react'
 import { ArrowUpDown, ArrowUp, ArrowDown, SlidersHorizontal, X } from 'lucide-react'
 import { Sheet, SheetContent, SheetHeader } from '@/components/ui/sheet'
-import { fetchScreener, fetchTvRatings, type ScreenerRow, type TvRating, type TvRatingsResponse } from '@/api/market'
+import { fetchScreener, fetchTvRatings, fetchSignalScan, type ScreenerRow, type TvRating, type TvRatingsResponse, type SignalResult } from '@/api/market'
 import { useStore } from '@/store'
 import { cn } from '@/lib/utils'
 
-type SortKey = keyof ScreenerRow | 'tv_rating'
+type SortKey = keyof ScreenerRow | 'tv_rating' | 'signal'
 type PriceFilter = 'all' | 'gainers' | 'losers'
 type TvFilter = 'all' | 'strong_buy' | 'buy_plus' | 'neutral' | 'sell_plus'
 
@@ -47,6 +47,25 @@ function RatingBadge({ rating }: { rating: TvRating | undefined }) {
   )
 }
 
+function SignalBadge({ result }: { result: SignalResult | undefined }) {
+  if (!result) return <span className="text-muted-foreground/40 font-mono">···</span>
+  const styles: Record<string, string> = {
+    BUY:     'bg-bull/20 text-bull border border-bull/30',
+    SELL:    'bg-bear/20 text-bear border border-bear/30',
+    NEUTRAL: 'bg-surface-3 text-muted-foreground border border-border',
+  }
+  const label = result.signal === 'BUY' && result.strength === 3
+    ? 'BUY!'
+    : result.signal === 'SELL' && result.strength === 3
+    ? 'SELL!'
+    : result.signal
+  return (
+    <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wide whitespace-nowrap', styles[result.signal])}>
+      {label}
+    </span>
+  )
+}
+
 function SortIcon({ active, asc }: { active: boolean; asc: boolean }) {
   if (!active) return <ArrowUpDown className="w-3 h-3 opacity-30" />
   return asc ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />
@@ -76,6 +95,8 @@ export default function Screener({ open, onClose }: ScreenerProps) {
   const [tvRatings, setTvRatings] = useState<Record<string, TvRating>>({})
   const [tvLoading, setTvLoading] = useState(false)
   const [tvRateLimited, setTvRateLimited] = useState(false)
+  const [signals, setSignals] = useState<Record<string, SignalResult>>({})
+  const [signalLoading, setSignalLoading] = useState(false)
 
   // Sort
   const [sortKey, setSortKey] = useState<SortKey>('change_pct')
@@ -101,6 +122,7 @@ export default function Screener({ open, onClose }: ScreenerProps) {
     if (!open) return
     setLoading(true)
     setTvRatings({})
+    setSignals({})
     fetchScreener(watchlist)
       .then(setRows)
       .catch(() => {})
@@ -118,6 +140,16 @@ export default function Screener({ open, onClose }: ScreenerProps) {
       })
       .catch(() => {})
       .finally(() => setTvLoading(false))
+  }, [open, rows])
+
+  useEffect(() => {
+    if (!open || !rows.length) return
+    setSignalLoading(true)
+    const symbols = rows.map((r) => r.symbol)
+    fetchSignalScan(symbols)
+      .then((res) => setSignals(res))
+      .catch(() => {})
+      .finally(() => setSignalLoading(false))
   }, [open, rows])
 
   function toggleSort(key: SortKey) {
@@ -151,10 +183,16 @@ export default function Screener({ open, onClose }: ScreenerProps) {
     if (!isNaN(hi)) r = r.filter((x) => x.change_pct <= hi)
 
     // Sort
+    const SIGNAL_ORDER: Record<string, number> = { BUY: 2, NEUTRAL: 0, SELL: -1 }
     return r.sort((a, b) => {
       if (sortKey === 'tv_rating') {
         const av = RATING_ORDER[tvRatings[a.symbol]?.rating ?? 'NEUTRAL'] ?? 0
         const bv = RATING_ORDER[tvRatings[b.symbol]?.rating ?? 'NEUTRAL'] ?? 0
+        return sortAsc ? av - bv : bv - av
+      }
+      if (sortKey === 'signal') {
+        const av = SIGNAL_ORDER[signals[a.symbol]?.signal ?? 'NEUTRAL'] ?? 0
+        const bv = SIGNAL_ORDER[signals[b.symbol]?.signal ?? 'NEUTRAL'] ?? 0
         return sortAsc ? av - bv : bv - av
       }
       const av = a[sortKey as keyof ScreenerRow] as number | string
@@ -162,7 +200,7 @@ export default function Screener({ open, onClose }: ScreenerProps) {
       const cmp = typeof av === 'string' ? av.localeCompare(bv as string) : (av as number) - (bv as number)
       return sortAsc ? cmp : -cmp
     })
-  }, [rows, sortKey, sortAsc, priceFilter, tvFilter, minVol, minChg, maxChg, tvRatings])
+  }, [rows, sortKey, sortAsc, priceFilter, tvFilter, minVol, minChg, maxChg, tvRatings, signals])
 
   function selectSymbol(symbol: string) {
     setSymbol(symbol)
@@ -190,6 +228,7 @@ export default function Screener({ open, onClose }: ScreenerProps) {
     { key: 'change',     label: 'Chg $',     align: 'right' },
     { key: 'volume',     label: 'Volume',    align: 'right' },
     { key: 'tv_rating',  label: 'TV Rating', align: 'right' },
+    { key: 'signal',     label: 'Signal',    align: 'right' },
   ]
 
   return (
@@ -203,6 +242,9 @@ export default function Screener({ open, onClose }: ScreenerProps) {
           )}
           {!tvLoading && tvRateLimited && (
             <span className="text-[10px] text-amber-500/70 ml-2" title="TradingView rate limit active — ratings unavailable temporarily">TV rate limited</span>
+          )}
+          {signalLoading && (
+            <span className="text-[10px] text-muted-foreground animate-pulse ml-2">Loading signals…</span>
           )}
           <span className="text-[10px] text-muted-foreground ml-auto">{rows.length} symbols</span>
         </SheetHeader>
@@ -353,11 +395,14 @@ export default function Screener({ open, onClose }: ScreenerProps) {
                       <td className="px-4 py-2.5 text-right">
                         <RatingBadge rating={tvRatings[row.symbol]} />
                       </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <SignalBadge result={signals[row.symbol]} />
+                      </td>
                     </tr>
                   )
                 })}
                 {!loading && displayed.length === 0 && (
-                  <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No results</td></tr>
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">No results</td></tr>
                 )}
               </tbody>
             </table>

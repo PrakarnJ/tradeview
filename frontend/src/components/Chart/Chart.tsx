@@ -14,6 +14,7 @@ import {
   createSeriesMarkers,
   type ISeriesMarkersPluginApi,
   type SeriesMarker,
+  type Time,
 } from 'lightweight-charts'
 import { useStore } from '@/store'
 import { fetchOHLCV, fetchIndicators, type IndicatorPoint } from '@/api/market'
@@ -27,7 +28,8 @@ interface SeriesRefs {
   candle: ISeriesApi<'Candlestick'> | null
   volume: ISeriesApi<'Histogram'> | null
   overlays: Record<string, ISeriesApi<SeriesType>[]>
-  signalMarkersPlugin: ISeriesMarkersPluginApi<string> | null
+  signalMarkersPlugin: ISeriesMarkersPluginApi<Time> | null
+  combinedSignalMarkersPlugin: ISeriesMarkersPluginApi<Time> | null
 }
 
 const COMPARE_COLOR = '#A78BFA'
@@ -85,6 +87,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   const stochContainerRef = useRef<HTMLDivElement>(null)
   const adxContainerRef = useRef<HTMLDivElement>(null)
   const atrContainerRef = useRef<HTMLDivElement>(null)
+  const stochrsiContainerRef = useRef<HTMLDivElement>(null)
 
   const mainChartRef = useRef<IChartApi | null>(null)
   const rsiChartRef = useRef<IChartApi | null>(null)
@@ -92,8 +95,9 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   const stochChartRef = useRef<IChartApi | null>(null)
   const adxChartRef = useRef<IChartApi | null>(null)
   const atrChartRef = useRef<IChartApi | null>(null)
+  const stochrsiChartRef = useRef<IChartApi | null>(null)
 
-  const seriesRef = useRef<SeriesRefs>({ candle: null, volume: null, overlays: {}, signalMarkersPlugin: null })
+  const seriesRef = useRef<SeriesRefs>({ candle: null, volume: null, overlays: {}, signalMarkersPlugin: null, combinedSignalMarkersPlugin: null })
   const rsiSeriesRef = useRef<LineS | null>(null)
   const macdSeriesRefs = useRef<{
     macd: LineS | null
@@ -103,6 +107,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   const stochSeriesRefs = useRef<{ k: LineS | null; d: LineS | null }>({ k: null, d: null })
   const adxSeriesRefs = useRef<{ adx: LineS | null; plusDi: LineS | null; minusDi: LineS | null }>({ adx: null, plusDi: null, minusDi: null })
   const atrSeriesRef = useRef<LineS | null>(null)
+  const stochRsiSeriesRefs = useRef<{ k: LineS | null; d: LineS | null }>({ k: null, d: null })
   const compareSeriesRef = useRef<LineS | null>(null)
 
   const {
@@ -118,11 +123,12 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   const hlineDrawingsRef = useRef<Map<string, IPriceLine>>(new Map())
   const trendlineDrawingsRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map())
 
-  const hasRsi   = 'rsi'   in activeIndicators
-  const hasMacd  = 'macd'  in activeIndicators
-  const hasStoch = 'stoch' in activeIndicators
-  const hasAdx   = 'adx'   in activeIndicators
-  const hasAtr   = 'atr'   in activeIndicators
+  const hasRsi      = 'rsi'      in activeIndicators
+  const hasMacd     = 'macd'     in activeIndicators
+  const hasStoch    = 'stoch'    in activeIndicators
+  const hasAdx      = 'adx'      in activeIndicators
+  const hasAtr      = 'atr'      in activeIndicators
+  const hasStochRsi = 'stochrsi' in activeIndicators
 
   // Initialize main chart
   useEffect(() => {
@@ -188,7 +194,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
       ro.disconnect()
       chart.remove()
       mainChartRef.current = null
-      seriesRef.current = { candle: null, volume: null, overlays: {} }
+      seriesRef.current = { candle: null, volume: null, overlays: {}, signalMarkersPlugin: null, combinedSignalMarkersPlugin: null }
       compareSeriesRef.current = null
     }
   }, [])
@@ -328,6 +334,34 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
     }
   }, [hasAtr])
 
+  // StochRSI sub-chart lifecycle
+  useEffect(() => {
+    if (hasStochRsi && stochrsiContainerRef.current && !stochrsiChartRef.current) {
+      const chart = createChart(stochrsiContainerRef.current, {
+        ...BASE_CHART_OPTIONS,
+        width: stochrsiContainerRef.current.clientWidth,
+        height: 96,
+        timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
+        rightPriceScale: { ...BASE_CHART_OPTIONS.rightPriceScale, scaleMargins: { top: 0.1, bottom: 0.1 } },
+      })
+      const kSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.stochRsiK, lineWidth: 2 })
+      const dSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.stochRsiD, lineWidth: 1 })
+      kSeries.createPriceLine({ price: 80, color: 'rgba(239,68,68,0.6)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OB' })
+      kSeries.createPriceLine({ price: 20, color: 'rgba(34,197,94,0.6)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OS' })
+      stochRsiSeriesRefs.current = { k: kSeries, d: dSeries }
+      stochrsiChartRef.current = chart
+      const ro = new ResizeObserver(() => {
+        if (stochrsiContainerRef.current) chart.applyOptions({ width: stochrsiContainerRef.current.clientWidth })
+      })
+      stochrsiContainerRef.current && ro.observe(stochrsiContainerRef.current)
+    }
+    if (!hasStochRsi && stochrsiChartRef.current) {
+      stochrsiChartRef.current.remove()
+      stochrsiChartRef.current = null
+      stochRsiSeriesRefs.current = { k: null, d: null }
+    }
+  }, [hasStochRsi])
+
   // Sync sub-pane timescales with main chart
   useEffect(() => {
     const main = mainChartRef.current
@@ -339,10 +373,11 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
       stochChartRef.current?.timeScale().setVisibleLogicalRange(range)
       adxChartRef.current?.timeScale().setVisibleLogicalRange(range)
       atrChartRef.current?.timeScale().setVisibleLogicalRange(range)
+      stochrsiChartRef.current?.timeScale().setVisibleLogicalRange(range)
     }
     main.timeScale().subscribeVisibleLogicalRangeChange(handler)
     return () => main.timeScale().unsubscribeVisibleLogicalRangeChange(handler)
-  }, [hasRsi, hasMacd, hasStoch, hasAdx, hasAtr])
+  }, [hasRsi, hasMacd, hasStoch, hasAdx, hasAtr, hasStochRsi])
 
   // ── Fibonacci ─────────────────────────────────────────────────────────────
 
@@ -563,6 +598,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
       })
       seriesRef.current.overlays = {}
       seriesRef.current.signalMarkersPlugin?.setMarkers([])
+      seriesRef.current.combinedSignalMarkersPlugin?.setMarkers([])
 
       // Fetch and render indicators
       const indicatorKeys = Object.keys(activeIndicators)
@@ -605,7 +641,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
 
       } else if (key.startsWith('ema_')) {
         const p = parseInt(key.split('_')[1])
-        const def = p <= 12 ? INDICATOR_COLORS.ema12 : INDICATOR_COLORS.ema26
+        const def = p <= 10 ? INDICATOR_COLORS.ema10 : p <= 34 ? INDICATOR_COLORS.ema34 : p <= 89 ? INDICATOR_COLORS.ema89 : INDICATOR_COLORS.ema200
         const color = resolveColor(key, def)
         const s = main.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false })
         s.setData(points.filter((pt) => pt.value != null).map((pt) => ({ time: toTime(pt), value: pt.value! })))
@@ -647,10 +683,10 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
       } else if (key === 'buysell') {
         const candle = seriesRef.current.candle
         if (!candle) return
-        const markers: SeriesMarker<string>[] = points
+        const markers: SeriesMarker<Time>[] = points
           .filter((pt) => pt.buysell != null)
           .map((pt) => ({
-            time: toTime(pt),
+            time: pt.time as unknown as Time,
             position: pt.buysell === 'buy' ? 'belowBar' : 'aboveBar',
             color: pt.buysell === 'buy' ? INDICATOR_COLORS.buySellBuy : INDICATOR_COLORS.buySellSell,
             shape: pt.buysell === 'buy' ? 'arrowUp' : 'arrowDown',
@@ -661,6 +697,27 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
           seriesRef.current.signalMarkersPlugin = createSeriesMarkers(candle, markers)
         } else {
           seriesRef.current.signalMarkersPlugin.setMarkers(markers)
+        }
+
+      } else if (key === 'signal_combined') {
+        const candle = seriesRef.current.candle
+        if (!candle) return
+        const markers: SeriesMarker<Time>[] = points
+          .filter((pt) => pt.buysell != null)
+          .map((pt) => ({
+            time: pt.time as unknown as Time,
+            position: pt.buysell === 'buy' ? 'belowBar' : 'aboveBar',
+            color: pt.buysell === 'buy' ? INDICATOR_COLORS.buySellBuy : INDICATOR_COLORS.buySellSell,
+            shape: pt.buysell === 'buy' ? 'arrowUp' : 'arrowDown',
+            text: pt.buysell === 'buy'
+              ? (pt.strength === 3 ? 'B!!' : 'B+')
+              : (pt.strength === 3 ? 'S!!' : 'S+'),
+            size: 1,
+          }))
+        if (!seriesRef.current.combinedSignalMarkersPlugin) {
+          seriesRef.current.combinedSignalMarkersPlugin = createSeriesMarkers(candle, markers)
+        } else {
+          seriesRef.current.combinedSignalMarkersPlugin.setMarkers(markers)
         }
 
       } else if (key === 'stoch') {
@@ -680,6 +737,12 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
         atrSeriesRef.current.setData(
           points.filter((pt) => pt.value != null).map((pt) => ({ time: toTime(pt), value: pt.value! }))
         )
+
+      } else if (key === 'stochrsi') {
+        const { k: kl, d: dl } = stochRsiSeriesRefs.current
+        const valid = points.filter((pt) => pt.k != null)
+        kl?.setData(valid.map((pt) => ({ time: toTime(pt), value: pt.k! })))
+        dl?.setData(valid.map((pt) => ({ time: toTime(pt), value: pt.d! })))
       }
     }
   }
@@ -697,7 +760,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
         color = indicatorColors[key] ?? def
       } else if (key.startsWith('ema_')) {
         const p = parseInt(key.split('_')[1])
-        color = indicatorColors[key] ?? (p <= 12 ? INDICATOR_COLORS.ema12 : INDICATOR_COLORS.ema26)
+        color = indicatorColors[key] ?? (p <= 10 ? INDICATOR_COLORS.ema10 : p <= 34 ? INDICATOR_COLORS.ema34 : p <= 89 ? INDICATOR_COLORS.ema89 : INDICATOR_COLORS.ema200)
       } else if (key === 'bbands') {
         color = indicatorColors['bbands'] ?? INDICATOR_COLORS.bbMiddle
       } else if (key === 'vwap') {
@@ -766,6 +829,20 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
             <span className="text-[10px] text-muted-foreground">volatility</span>
           </div>
           <div ref={atrContainerRef} className="w-full" style={{ height: 80 }} />
+        </div>
+      )}
+      {hasStochRsi && (
+        <div className="border-t border-border flex-shrink-0">
+          <div className="flex items-center gap-2 px-3 py-1 bg-background">
+            <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: INDICATOR_COLORS.stochRsiK }}>StochRSI</span>
+            <span className="text-[10px] text-muted-foreground">
+              <span style={{ color: INDICATOR_COLORS.stochRsiK }}>%K</span>
+              {' / '}
+              <span style={{ color: INDICATOR_COLORS.stochRsiD }}>%D</span>
+              {' · 14/3/3 · 80/20'}
+            </span>
+          </div>
+          <div ref={stochrsiContainerRef} className="w-full" style={{ height: 96 }} />
         </div>
       )}
     </div>

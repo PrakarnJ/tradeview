@@ -43,6 +43,7 @@ export interface IndicatorPoint {
   plus_di?: number
   minus_di?: number
   buysell?: 'buy' | 'sell'
+  strength?: number
 }
 
 export async function fetchOHLCV(
@@ -259,4 +260,15 @@ export interface CalendarEvent {
 export async function fetchCalendar(): Promise<CalendarEvent[]> {
   const res = await client.get('/api/calendar')
   return res.data
+}
+
+export interface SignalResult {
+  signal: 'BUY' | 'SELL' | 'NEUTRAL'
+  strength: number
+}
+
+export async function fetchSignalScan(symbols: string[]): Promise<Record<string, SignalResult>> {
+  if (!symbols.length) return {}
+  const res = await client.get('/api/signal-scan', { params: { symbols: symbols.join(',') } })
+  return res.data.signals
 }

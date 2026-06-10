@@ -115,6 +115,25 @@ def compute_stoch(bars: list[dict], k: int = 14, d: int = 3) -> list[dict]:
     return result
 
 
+def compute_stochrsi(bars: list[dict], rsi_period: int = 14, k: int = 3, d: int = 3) -> list[dict]:
+    """Stochastic applied to RSI values. Returns %K and %D scaled 0–100."""
+    closes = pd.Series([b["close"] for b in bars])
+    times  = [b["time"] for b in bars]
+    df = ta.stochrsi(closes, length=rsi_period, rsi_length=rsi_period, k=k, d=d)
+    if df is None or df.empty:
+        return []
+    k_col = next((c for c in df.columns if c.startswith("STOCHRSIk")), None)
+    d_col = next((c for c in df.columns if c.startswith("STOCHRSId")), None)
+    if not k_col or not d_col:
+        return []
+    result = []
+    for t, (_, row) in zip(times, df.iterrows()):
+        kv, dv = row[k_col], row[d_col]
+        if pd.notna(kv) and pd.notna(dv):
+            result.append({"time": t, "k": round(float(kv), 4), "d": round(float(dv), 4)})
+    return result
+
+
 def compute_adx(bars: list[dict], period: int = 14) -> list[dict]:
     high = pd.Series([b["high"] for b in bars])
     low = pd.Series([b["low"] for b in bars])
@@ -185,6 +204,56 @@ def compute_buysell(bars: list[dict]) -> list[dict]:
     return result
 
 
+def compute_combined_signal(bars: list[dict]) -> list[dict]:
+    """EMA(12/26) cross + RSI(14) momentum + MACD(12/26/9) combined signal.
+    Emits buy/sell on state transitions; ≥2 of 3 conditions must align."""
+    closes = pd.Series([b["close"] for b in bars])
+    times  = [b["time"] for b in bars]
+    prices = [b["close"] for b in bars]
+
+    ema12_s = ta.ema(closes, length=12)
+    ema26_s = ta.ema(closes, length=26)
+    rsi_s   = ta.rsi(closes, length=14)
+    macd_df = ta.macd(closes, fast=12, slow=26, signal=9)
+    if macd_df is None or macd_df.empty:
+        return []
+
+    macd_col   = next((c for c in macd_df.columns if c.startswith("MACD_")), None)
+    signal_col = next((c for c in macd_df.columns if c.startswith("MACDs")), None)
+    if not macd_col or not signal_col:
+        return []
+
+    e12_vals    = ema12_s.tolist()
+    e26_vals    = ema26_s.tolist()
+    rsi_vals    = rsi_s.tolist()
+    macd_vals   = macd_df[macd_col].tolist()
+    signal_vals = macd_df[signal_col].tolist()
+
+    result    = []
+    cur_state = None
+
+    for t, price, e12, e26, rsi, m, s in zip(
+        times, prices, e12_vals, e26_vals, rsi_vals, macd_vals, signal_vals,
+    ):
+        if any(pd.isna(v) for v in (e12, e26, rsi, m, s)):
+            continue
+        fe12, fe26, frsi, fm, fs = float(e12), float(e26), float(rsi), float(m), float(s)
+
+        bull = int(fe12 > fe26) + int(50 < frsi < 70) + int(fm > fs)
+        bear = int(fe12 < fe26) + int(frsi < 50 or frsi > 70) + int(fm < fs)
+
+        if bull >= 2 and cur_state != "buy":
+            result.append({"time": t, "buysell": "buy",  "strength": bull,  "price": round(float(price), 4)})
+            cur_state = "buy"
+        elif bear >= 2 and cur_state != "sell":
+            result.append({"time": t, "buysell": "sell", "strength": bear,  "price": round(float(price), 4)})
+            cur_state = "sell"
+        elif bull < 2 and bear < 2:
+            cur_state = "neutral"
+
+    return result
+
+
 def compute_indicators(bars: list[dict], indicators: list[str]) -> dict:
     result: dict = {}
     for ind in indicators:
@@ -206,10 +275,14 @@ def compute_indicators(bars: list[dict], indicators: list[str]) -> dict:
                 result[ind] = compute_atr(bars)
             elif ind == "stoch":
                 result[ind] = compute_stoch(bars)
+            elif ind == "stochrsi":
+                result[ind] = compute_stochrsi(bars)
             elif ind == "adx":
                 result[ind] = compute_adx(bars)
             elif ind == "buysell":
                 result[ind] = compute_buysell(bars)
+            elif ind == "signal_combined":
+                result[ind] = compute_combined_signal(bars)
         except Exception:
             result[ind] = []
     return result
