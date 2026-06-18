@@ -272,3 +272,32 @@ export async function fetchSignalScan(symbols: string[]): Promise<Record<string,
   const res = await client.get('/api/signal-scan', { params: { symbols: symbols.join(',') } })
   return res.data.signals
 }
+
+export interface SRLevel {
+  price: number
+  strength: 'STRONG' | 'MODERATE' | 'WEAK'
+  types: string[]
+  note: string
+}
+
+export interface SRAnalysisResponse {
+  symbol: string
+  current_price: number
+  support_levels: SRLevel[]
+  resistance_levels: SRLevel[]
+  bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL'
+  key_observation: string
+  generated_at: number
+}
+
+export async function fetchSRAnalysis(
+  symbol: string,
+  period = '1y',
+  interval = '1d'
+): Promise<SRAnalysisResponse> {
+  const res = await client.get('/api/sr-analysis', {
+    params: { symbol, period, interval },
+    timeout: 60000,
+  })
+  return res.data
+}

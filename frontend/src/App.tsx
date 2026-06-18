@@ -10,6 +10,7 @@ import IndicatorPanel from '@/components/IndicatorPanel/IndicatorPanel'
 import FundamentalsPanel from '@/components/FundamentalsPanel/FundamentalsPanel'
 import NewsPanel from '@/components/NewsPanel/NewsPanel'
 import AIAnalysis from '@/components/AIAnalysis/AIAnalysis'
+import SRAnalysis from '@/components/AIAnalysis/SRAnalysis'
 import PortfolioPanel from '@/components/Portfolio/PortfolioPanel'
 import Screener from '@/components/Screener/Screener'
 import { Button } from '@/components/ui/button'
@@ -162,7 +163,12 @@ export default function App() {
               {activeTab === 'chart'     && <Chart compareSymbol={compareSymbol} onCompareError={clearCompare} />}
               {activeTab === 'details'   && <FundamentalsPanel />}
               {activeTab === 'news'      && <NewsPanel />}
-              {activeTab === 'ai'        && <AIAnalysis />}
+              {activeTab === 'ai'        && (
+                <div className="h-full overflow-y-auto">
+                  <AIAnalysis />
+                  <SRAnalysis />
+                </div>
+              )}
               {activeTab === 'portfolio' && (
                 <PortfolioPanel onNavigate={(s) => { setSymbol(s); setActiveTab('chart') }} />
               )}

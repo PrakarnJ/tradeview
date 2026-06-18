@@ -92,7 +92,7 @@ export default function AIAnalysis() {
   const a = data?.analysis
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto p-4 gap-4">
+    <div className="flex flex-col p-4 gap-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { IntervalMeta, OHLCVBar } from '@/api/market'
+import type { IntervalMeta, OHLCVBar, SRAnalysisResponse } from '@/api/market'
 
 export interface IndicatorParams {
   period?: number
@@ -63,6 +63,9 @@ interface AppState {
   crosshairBar: OHLCVBar | null
   setCrosshairBar: (bar: OHLCVBar | null) => void
 
+  srLevels: SRAnalysisResponse | null
+  setSRLevels: (data: SRAnalysisResponse | null) => void
+
   // Fibonacci — retracement (2-point) and extension (3-point) are independent
   fibRetracementEnabled: boolean
   fibRetracementPoints: [number, number] | null          // [P1, P2]
@@ -124,6 +127,9 @@ export const useStore = create<AppState>()(
 
       crosshairBar: null,
       setCrosshairBar: (bar) => set({ crosshairBar: bar }),
+
+      srLevels: null,
+      setSRLevels: (data) => set({ srLevels: data }),
 
       fibRetracementEnabled: false,
       fibRetracementPoints: null,
@@ -290,7 +296,7 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'tradeview-store',
-      version: 9,
+      version: 10,
       migrate: (persisted: unknown, version: number) => {
         const s = persisted as { watchlist?: string[]; activeIndicators?: Record<string, unknown>; indicatorColors?: Record<string, string>; symbolLayouts?: Record<string, unknown>; alerts?: Alert[]; positions?: Position[]; symbolDrawings?: Record<string, Drawing[]>; hlineColor?: string; trendlineColor?: string }
         const NON_US = /\.(BK|L|T|HK|SS|SZ|NS|BO|AX|TO|V)$|-USD$|-EUR$|-GBP$/i
@@ -303,11 +309,19 @@ export const useStore = create<AppState>()(
           symbolLayouts: version < 2 ? {} : (s.symbolLayouts ?? {}),
           alerts: version < 4 ? [] : (s.alerts ?? []),
           positions: s.positions ?? [],
-          symbolDrawings: s.symbolDrawings ?? {},
           hlineColor: s.hlineColor ?? '#F6C244',
           trendlineColor: s.trendlineColor ?? '#06B6D4',
           symbolFibonacci: (s as { symbolFibonacci?: Record<string, SymbolFib> }).symbolFibonacci ?? {},
           activeIndicators: version < 9 ? defaultIndicators : (s.activeIndicators ?? defaultIndicators),
+          // v10: filter out trendlines with identical anchor timestamps (crash on setData)
+          symbolDrawings: Object.fromEntries(
+            Object.entries(s.symbolDrawings ?? {}).map(([sym, drawings]) => [
+              sym,
+              (drawings as Drawing[]).filter(d =>
+                d.type !== 'trendline' || !d.p1 || !d.p2 || d.p1.time !== d.p2.time
+              ),
+            ])
+          ),
           indicatorColors: { ...(s.indicatorColors ?? {}), ...defaultColors },
         }
       },

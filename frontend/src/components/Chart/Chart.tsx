@@ -107,9 +107,11 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
     fibDrawingTool, fibPendingPoints,
     addFibClick,
     symbolDrawings, drawingTool,
+    srLevels,
   } = useStore()
   const [loading, setLoading] = useState(true)
   const fibLinesRef = useRef<IPriceLine[]>([])
+  const srLinesRef  = useRef<IPriceLine[]>([])
   const hlineDrawingsRef = useRef<Map<string, IPriceLine>>(new Map())
   const trendlineDrawingsRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map())
 
@@ -361,6 +363,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
           { time: d.p1.time, value: d.p1.price },
           { time: d.p2.time, value: d.p2.price },
         ].sort((a, b) => a.time - b.time)
+        if (pts[0].time === pts[1].time) { try { main.removeSeries(s) } catch {} ; continue }
         s.setData(pts.map((p) => ({ time: p.time as unknown as string, value: p.value })))
         trendlineDrawingsRef.current.set(d.id, s)
       }
@@ -369,6 +372,50 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
 
   // Re-render drawings whenever they change or symbol switches
   useEffect(() => { renderDrawings() }, [symbolDrawings, activeSymbol, renderDrawings])
+
+  // ── S/R price lines ───────────────────────────────────────────────────────
+
+  const renderSRLines = useCallback(() => {
+    const candle = seriesRef.current.candle
+    if (!candle) return
+
+    srLinesRef.current.forEach((l) => { try { candle.removePriceLine(l) } catch {} })
+    srLinesRef.current = []
+
+    const { srLevels: sr, activeSymbol: sym } = useStore.getState()
+    if (!sr || sr.symbol !== sym) return
+
+    const lineStyle = (strength: string) =>
+      strength === 'STRONG' ? LineStyle.Solid
+      : strength === 'MODERATE' ? LineStyle.Dashed
+      : LineStyle.SparseDotted
+
+    const lineWidth = (strength: string): 1 | 2 => strength === 'STRONG' ? 2 : 1
+
+    for (const level of sr.support_levels) {
+      srLinesRef.current.push(candle.createPriceLine({
+        price: level.price,
+        color: '#22C55E',
+        lineWidth: lineWidth(level.strength),
+        lineStyle: lineStyle(level.strength),
+        axisLabelVisible: true,
+        title: 'S',
+      }))
+    }
+
+    for (const level of sr.resistance_levels) {
+      srLinesRef.current.push(candle.createPriceLine({
+        price: level.price,
+        color: '#EF4444',
+        lineWidth: lineWidth(level.strength),
+        lineStyle: lineStyle(level.strength),
+        axisLabelVisible: true,
+        title: 'R',
+      }))
+    }
+  }, [])
+
+  useEffect(() => { renderSRLines() }, [srLevels, activeSymbol, renderSRLines])
 
   // Click handler for hline / trendline drawing modes
   useEffect(() => {
@@ -477,8 +524,14 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
 
     setLoading(true)
     try {
-      const bars = await fetchOHLCV(activeSymbol, period, interval)
-      if (!bars.length) return
+      const rawBars = await fetchOHLCV(activeSymbol, period, interval)
+      if (!rawBars.length) return
+
+      // Deduplicate and sort — lightweight-charts requires strictly ascending timestamps
+      const seen = new Set<number>()
+      const bars = rawBars
+        .sort((a, b) => a.time - b.time)
+        .filter(b => { if (seen.has(b.time)) return false; seen.add(b.time); return true })
 
       // Volume-weighted candle shading: high-volume bars are brighter
       const avgVol = bars.reduce((s, b) => s + b.volume, 0) / bars.length
@@ -512,6 +565,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
 
       main.timeScale().fitContent()
       renderDrawings()
+      renderSRLines()
     } catch (e) {
       console.error('Failed to load chart data:', e)
       toast({
@@ -522,7 +576,7 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
     } finally {
       setLoading(false)
     }
-  }, [activeSymbol, period, interval, activeIndicators])
+  }, [activeSymbol, period, interval, activeIndicators, renderSRLines])
 
   function toTime(p: IndicatorPoint) {
     return p.time as unknown as string
