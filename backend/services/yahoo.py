@@ -72,6 +72,7 @@ def fetch_ohlcv(symbol: str, period: str = "1y", interval: str = "1d") -> list[d
             df.columns = df.columns.get_level_values(0)
 
         df = df[["Open", "High", "Low", "Close", "Volume"]].dropna()
+        df = df[~df.index.duplicated(keep="last")].sort_index()
 
         result = _df_to_bars(df)
         _set_cache(key, result, _ttl(interval))
