@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from routers.fundamentals import get_fundamentals
 from routers.news import get_news
-from services.indicators import compute_bbands, compute_macd, compute_rsi, compute_sma
+from services.indicators import compute_ema, compute_macd, compute_rsi
 from services.yahoo import fetch_ohlcv
 
 router = APIRouter()
@@ -151,18 +151,10 @@ def get_ai_analysis(
     rsi_data = compute_rsi(bars, 14)
     rsi = rsi_data[-1]["value"] if rsi_data else None
 
-    sma20_data = compute_sma(bars, 20)
-    sma50_data = compute_sma(bars, 50)
-    sma20 = sma20_data[-1]["value"] if sma20_data else None
-    sma50 = sma50_data[-1]["value"] if sma50_data else None
-
-    bb_data = compute_bbands(bars, 20)
-    bb = bb_data[-1] if bb_data else None
-    bb_pct = (
-        (cur["close"] - bb["lower"]) / (bb["upper"] - bb["lower"]) * 100
-        if bb and (bb["upper"] - bb["lower"]) > 0
-        else None
-    )
+    ema20_data = compute_ema(bars, 20)
+    ema50_data = compute_ema(bars, 50)
+    ema20 = ema20_data[-1]["value"] if ema20_data else None
+    ema50 = ema50_data[-1]["value"] if ema50_data else None
 
     macd_data = compute_macd(bars, 12, 26, 9)
     macd = macd_data[-1] if macd_data else None
@@ -176,13 +168,8 @@ CURRENT PRICE:
 
 TECHNICAL INDICATORS:
 - RSI(14): {f"{rsi:.1f}" if rsi is not None else "N/A"}
-- SMA(20): {f"${sma20:.2f} ({((cur['close']/sma20-1)*100):+.1f}% vs price)" if sma20 else "N/A"}
-- SMA(50): {f"${sma50:.2f} ({((cur['close']/sma50-1)*100):+.1f}% vs price)" if sma50 else "N/A"}"""
-
-    if bb:
-        prompt += f"""
-- BB Upper/Mid/Lower: ${bb['upper']:.2f} / ${bb['middle']:.2f} / ${bb['lower']:.2f}
-- BB %B: {f"{bb_pct:.0f}%" if bb_pct is not None else "N/A"} (0=lower, 100=upper band)"""
+- EMA(20): {f"${ema20:.2f} ({((cur['close']/ema20-1)*100):+.1f}% vs price)" if ema20 else "N/A"}
+- EMA(50): {f"${ema50:.2f} ({((cur['close']/ema50-1)*100):+.1f}% vs price)" if ema50 else "N/A"}"""
 
     if macd:
         prompt += f"""

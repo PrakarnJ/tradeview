@@ -102,31 +102,18 @@ type SlotDef = {
 }
 
 const OVERLAY_DEFS: SlotDef[] = [
-  { slotKey: 'sma_0', type: 'sma', label: 'SMA', description: 'Simple Moving Average', defaultPeriod: 20 },
-  { slotKey: 'sma_1', type: 'sma', label: 'SMA', description: 'Simple Moving Average', defaultPeriod: 50 },
-  { slotKey: 'sma_2', type: 'sma', label: 'SMA', description: 'Simple Moving Average', defaultPeriod: 200 },
   { slotKey: 'ema_0', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 10 },
   { slotKey: 'ema_1', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 34 },
   { slotKey: 'ema_2', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 89 },
   { slotKey: 'ema_3', type: 'ema', label: 'EMA', description: 'Exponential Moving Average', defaultPeriod: 200 },
-  { slotKey: 'bbands', type: 'bbands', label: 'Bollinger Bands', description: 'Period 20, StdDev 2' },
-  { slotKey: 'vwap', type: 'vwap', label: 'VWAP', description: 'Volume Weighted Average Price' },
   { slotKey: 'buysell', type: 'buysell', label: 'Buy/Sell Signals', description: 'MACD(12/26/9) signal-line cross · ↑ buy  ↓ sell', hideColorPicker: true },
-  { slotKey: 'signal_combined', type: 'signal_combined', label: 'Combined Signal', description: 'EMA(12/26) + RSI(14) + MACD · 2/3 conditions · ↑ B+ strong  ↑ B!! max', hideColorPicker: true },
 ]
 
 const OSCILLATOR_DEFS: SlotDef[] = [
-  { slotKey: 'rsi',   type: 'rsi',   label: 'RSI',         description: 'Relative Strength Index · Period 14 · OB/OS 70/30' },
-  { slotKey: 'macd',  type: 'macd',  label: 'MACD',        description: 'Moving Avg Convergence · 12/26/9' },
-  { slotKey: 'stoch', type: 'stoch', label: 'Stochastic',  description: '%K/%D momentum oscillator · 14/3 · OB/OS 80/20' },
-  { slotKey: 'adx',   type: 'adx',   label: 'ADX',         description: 'Trend strength + ±DI · Period 14 · Strong >25' },
-  { slotKey: 'atr',      type: 'atr',      label: 'ATR',         description: 'Average True Range · volatility · Period 14' },
-  { slotKey: 'stochrsi', type: 'stochrsi', label: 'StochRSI',    description: 'Stochastic applied to RSI · 14/3/3 · OB/OS 80/20' },
+  { slotKey: 'rsi',      type: 'rsi',      label: 'RSI',      description: 'Relative Strength Index · Period 14 · OB/OS 70/30' },
+  { slotKey: 'macd',     type: 'macd',     label: 'MACD',     description: 'Moving Avg Convergence · 12/26/9' },
+  { slotKey: 'stochrsi', type: 'stochrsi', label: 'StochRSI', description: 'Stochastic applied to RSI · 14/3/3 · OB/OS 80/20' },
 ]
-
-function smaColor(period: number): string {
-  return period <= 20 ? INDICATOR_COLORS.sma20 : period <= 50 ? INDICATOR_COLORS.sma50 : INDICATOR_COLORS.sma200
-}
 
 function emaColor(period: number): string {
   if (period <= 10) return INDICATOR_COLORS.ema10
@@ -170,7 +157,6 @@ export default function IndicatorPanel({ open, onClose }: IndicatorPanelProps) {
 
   function getDefaultColor(def: SlotDef): string {
     const period = slotPeriods[def.slotKey]
-    if (def.type === 'sma' && period !== undefined) return smaColor(period)
     if (def.type === 'ema' && period !== undefined) return emaColor(period)
     return INDICATOR_COLOR_MAP[def.type] ?? '#64748B'
   }
@@ -182,8 +168,8 @@ export default function IndicatorPanel({ open, onClose }: IndicatorPanelProps) {
 
   function getLabel(def: SlotDef): string {
     const period = slotPeriods[def.slotKey]
-    if ((def.type === 'sma' || def.type === 'ema') && period !== undefined) {
-      return `${def.type.toUpperCase()} ${period}`
+    if (def.type === 'ema' && period !== undefined) {
+      return `EMA ${period}`
     }
     return def.label
   }
