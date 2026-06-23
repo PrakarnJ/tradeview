@@ -3,28 +3,23 @@ import contextlib
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
-from zoneinfo import ZoneInfo
 
 import yfinance as yf
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 router = APIRouter()
 
-_ET = ZoneInfo("America/New_York")
 _POOL = ThreadPoolExecutor(max_workers=20, thread_name_prefix="ws-quotes")
 
 
+# Fixed refresh interval (seconds) for real-time quotes, applied at all times.
+# The writer loop self-throttles: a slow Yahoo fetch pushes the effective
+# interval up, so this acts as a floor rather than a hard guarantee.
+_REFRESH_INTERVAL = 2.0
+
+
 def _market_interval() -> float:
-    now = datetime.now(_ET)
-    if now.weekday() >= 5:
-        return 30.0
-    h = now.hour + now.minute / 60.0
-    if 9.5 <= h < 16.0:
-        return 3.0
-    if 4.0 <= h < 20.0:
-        return 10.0
-    return 30.0
+    return _REFRESH_INTERVAL
 
 
 def _fetch_one(symbol: str) -> tuple[str, dict | None]:

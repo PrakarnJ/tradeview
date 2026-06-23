@@ -27,7 +27,7 @@ import { useStore, type Alert } from '@/store'
 import { cn } from '@/lib/utils'
 import { toast } from '@/hooks/useToast'
 
-const MAX_WATCHLIST = 10
+const MAX_WATCHLIST = 20
 const WS_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:7000').replace(/^http/, 'ws') + '/ws/quotes'
 
 function formatPrice(n: number) {

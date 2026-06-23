@@ -17,7 +17,7 @@ import {
   type Time,
 } from 'lightweight-charts'
 import { useStore } from '@/store'
-import { fetchOHLCV, fetchIndicators, type IndicatorPoint } from '@/api/market'
+import { fetchOHLCV, fetchIndicators, type IndicatorPoint, type OHLCVBar, type Quote } from '@/api/market'
 import { CHART_COLORS, INDICATOR_COLORS } from '@/lib/design'
 import { toast } from '@/hooks/useToast'
 import ChartSkeleton from './ChartSkeleton'
@@ -79,6 +79,18 @@ const BASE_CHART_OPTIONS = {
   handleScale: true,
 }
 
+const WS_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:7000').replace(/^http/, 'ws') + '/ws/quotes'
+
+// Volume-weighted candle styling, shared by the static load and live updates so
+// a real-time candle keeps the same shading as the bars around it.
+function styledCandle(b: OHLCVBar, avgVol: number) {
+  const alpha = (0.35 + 0.65 * Math.min(b.volume / (avgVol || b.volume || 1), 2) / 2).toFixed(2)
+  const bull = b.close >= b.open
+  const body = bull ? `rgba(34,197,94,${alpha})` : `rgba(239,68,68,${alpha})`
+  const wick = bull ? `rgba(22,163,74,${alpha})` : `rgba(220,38,38,${alpha})`
+  return { time: b.time as unknown as string, open: b.open, high: b.high, low: b.low, close: b.close, color: body, borderColor: body, wickColor: wick }
+}
+
 export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const rsiContainerRef = useRef<HTMLDivElement>(null)
@@ -114,6 +126,11 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   const srLinesRef  = useRef<IPriceLine[]>([])
   const hlineDrawingsRef = useRef<Map<string, IPriceLine>>(new Map())
   const trendlineDrawingsRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map())
+
+  // Live-update state: the last (in-progress) candle and the historical avg
+  // volume, used to merge real-time quotes into the current bar.
+  const lastBarRef = useRef<OHLCVBar | null>(null)
+  const avgVolRef = useRef<number>(0)
 
   const hasRsi      = 'rsi'      in activeIndicators
   const hasMacd     = 'macd'     in activeIndicators
@@ -522,6 +539,9 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
     const { candle, volume } = seriesRef.current
     if (!main || !candle || !volume) return
 
+    // Drop any stale live candle until the new symbol's data is in place.
+    lastBarRef.current = null
+
     setLoading(true)
     try {
       const rawBars = await fetchOHLCV(activeSymbol, period, interval)
@@ -535,13 +555,11 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
 
       // Volume-weighted candle shading: high-volume bars are brighter
       const avgVol = bars.reduce((s, b) => s + b.volume, 0) / bars.length
-      candle.setData(bars.map((b) => {
-        const alpha = (0.35 + 0.65 * Math.min(b.volume / avgVol, 2) / 2).toFixed(2)
-        const bull = b.close >= b.open
-        const body = bull ? `rgba(34,197,94,${alpha})` : `rgba(239,68,68,${alpha})`
-        const wick = bull ? `rgba(22,163,74,${alpha})` : `rgba(220,38,38,${alpha})`
-        return { time: b.time as unknown as string, open: b.open, high: b.high, low: b.low, close: b.close, color: body, borderColor: body, wickColor: wick }
-      }))
+      candle.setData(bars.map((b) => styledCandle(b, avgVol)))
+
+      // Remember the last (in-progress) bar so live quotes can update it in place
+      avgVolRef.current = avgVol
+      lastBarRef.current = { ...bars[bars.length - 1] }
 
       volume.setData(bars.map((b) => ({
         time: b.time as unknown as string,
@@ -641,6 +659,62 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
   }
 
   useEffect(() => { loadData() }, [loadData])
+
+  // Real-time: stream live quotes for the active symbol and update the current
+  // (last) candle in place — extend high/low, follow the live close.
+  useEffect(() => {
+    let destroyed = false
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+    let ws: WebSocket | null = null
+    const target = activeSymbol.toUpperCase()
+
+    function applyQuote(q: Quote) {
+      const candle = seriesRef.current.candle
+      const volume = seriesRef.current.volume
+      const last = lastBarRef.current
+      if (!candle || !volume || !last) return
+      const merged: OHLCVBar = {
+        time: last.time,
+        open: last.open,
+        high: Math.max(last.high, q.close),
+        low: Math.min(last.low, q.close),
+        close: q.close,
+        volume: q.volume || last.volume,
+      }
+      lastBarRef.current = merged
+      candle.update(styledCandle(merged, avgVolRef.current))
+      volume.update({
+        time: merged.time as unknown as string,
+        value: merged.volume,
+        color: merged.close >= merged.open ? CHART_COLORS.volumeBull : CHART_COLORS.volumeBear,
+      })
+    }
+
+    function connect() {
+      if (destroyed) return
+      ws = new WebSocket(WS_URL)
+      ws.onopen = () => ws?.send(JSON.stringify({ type: 'subscribe', symbols: [target] }))
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data as string)
+          if (msg.type === 'quotes') {
+            const q = (msg.data as Record<string, Quote>)[target]
+            if (q) applyQuote(q)
+          }
+        } catch {}
+      }
+      ws.onclose = () => {
+        if (!destroyed) reconnectTimer = setTimeout(connect, 5000)
+      }
+    }
+
+    connect()
+    return () => {
+      destroyed = true
+      clearTimeout(reconnectTimer)
+      ws?.close()
+    }
+  }, [activeSymbol])
 
   // Recolor overlay series without refetching data
   useEffect(() => {

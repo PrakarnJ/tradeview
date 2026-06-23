@@ -108,7 +108,7 @@ export const useStore = create<AppState>()(
       activeSymbol: 'AAPL',
       period: '1y',
       interval: '1d',
-      watchlist: ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "JPM", "V"],
+      watchlist: ["GC=F", "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "JPM", "V"],
       alerts: [],
       positions: [],
       symbolDrawings: {},
@@ -189,7 +189,7 @@ export const useStore = create<AppState>()(
 
       addToWatchlist: (symbol) => {
         const { watchlist } = get()
-        if (!watchlist.includes(symbol) && watchlist.length < 10) {
+        if (!watchlist.includes(symbol) && watchlist.length < 20) {
           set({ watchlist: [...watchlist, symbol] })
         }
       },
@@ -305,7 +305,7 @@ export const useStore = create<AppState>()(
         const defaultColors = { ema_10: '#F1F5F9', ema_34: '#EAB308', ema_89: '#60A5FA', ema_200: '#F97316', stochrsi: '#A78BFA' }
         return {
           ...s,
-          watchlist: filtered.slice(0, 10),
+          watchlist: filtered.slice(0, 20),
           symbolLayouts: version < 2 ? {} : (s.symbolLayouts ?? {}),
           alerts: version < 4 ? [] : (s.alerts ?? []),
           positions: s.positions ?? [],

@@ -1,5 +1,10 @@
 [
   {
+    "symbol": "GC=F",
+    "name": "Gold Spot / Futures (XAUUSD)",
+    "market": "US"
+  },
+  {
     "symbol": "AAPL",
     "name": "Apple Inc.",
     "market": "US"
