@@ -8,13 +8,14 @@ from fastapi import APIRouter, HTTPException, Query
 
 from routers.fundamentals import get_fundamentals
 from routers.news import get_news
+from services.cache import TTLCache
 from services.indicators import compute_ema, compute_macd, compute_rsi
 from services.yahoo import fetch_ohlcv
 
 router = APIRouter()
 
 _client: anthropic.Anthropic | None = None
-_cache: dict[str, tuple[float, dict]] = {}
+_cache = TTLCache(max_entries=256)
 _TTL = 300  # 5-minute cache
 
 
@@ -128,9 +129,9 @@ def get_ai_analysis(
     interval: str = Query("1d"),
 ):
     key = f"{symbol.upper()}:{period}:{interval}"
-    entry = _cache.get(key)
-    if entry and time.time() < entry[0]:
-        return entry[1]
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
 
     sym = symbol.upper()
     with ThreadPoolExecutor(max_workers=3) as ex:
@@ -214,7 +215,7 @@ Respond with the JSON recommendation only."""
             "analysis": analysis,
             "generated_at": int(time.time()),
         }
-        _cache[key] = (time.time() + _TTL, result)
+        _cache.set(key, result, _TTL)
         return result
 
     except json.JSONDecodeError as e:

@@ -1,11 +1,12 @@
 import asyncio
 import time
-from typing import Any
 
 from tradingview_ta import TA_Handler, Interval
 
-# cache: symbol -> (expires_at, result)
-_rating_cache: dict[str, tuple[float, Any]] = {}
+from services.cache import TTLCache, MISS
+
+# Cached rating may legitimately be None (failed fetch, shorter TTL) — use MISS.
+_rating_cache = TTLCache(max_entries=512)
 # successful exchange per symbol
 _exchange_cache: dict[str, str] = {}
 # when to stop retrying after a 429
@@ -56,15 +57,15 @@ def _fetch_sync(symbol: str) -> dict | None:
 
 
 async def _fetch_one(symbol: str) -> tuple[str, dict | None]:
-    cached = _rating_cache.get(symbol)
-    if cached and time.time() < cached[0]:
-        return symbol, cached[1]
+    cached = _rating_cache.get(symbol, MISS)
+    if cached is not MISS:
+        return symbol, cached
 
     async with _get_semaphore():
         result = await asyncio.to_thread(_fetch_sync, symbol)
 
     ttl = _TTL if result is not None else _FAIL_TTL
-    _rating_cache[symbol] = (time.time() + ttl, result)
+    _rating_cache.set(symbol, result, ttl)
     return symbol, result
 
 

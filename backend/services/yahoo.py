@@ -1,3 +1,4 @@
+import logging
 import time
 from datetime import datetime
 from typing import Any
@@ -5,12 +6,19 @@ from typing import Any
 import pandas as pd
 import yfinance as yf
 
+from services.cache import TTLCache
 from services.intervals import INTERVAL_CONFIG
 
-# Simple in-memory cache: key -> (expires_at, data)
-_cache: dict[str, tuple[float, Any]] = {}
+logger = logging.getLogger(__name__)
+
+_cache = TTLCache(max_entries=1024)
 
 _DEFAULT_TTL = 900
+
+# Negative-cache TTL: empty/failed fetches are cached briefly so that an
+# upstream outage or rate limit doesn't turn every downstream request
+# (ohlcv, indicators, sr-analysis, signal-scan ×50) into a fresh retry.
+_EMPTY_TTL = 45
 
 
 def _ttl(interval: str) -> int:
@@ -22,14 +30,11 @@ def _cache_key(symbol: str, period: str, interval: str) -> str:
 
 
 def _get_cached(key: str) -> Any | None:
-    entry = _cache.get(key)
-    if entry and time.time() < entry[0]:
-        return entry[1]
-    return None
+    return _cache.get(key)
 
 
 def _set_cache(key: str, data: Any, ttl: int) -> None:
-    _cache[key] = (time.time() + ttl, data)
+    _cache.set(key, data, ttl)
 
 
 def _df_to_bars(df: pd.DataFrame) -> list[dict]:
@@ -65,6 +70,7 @@ def fetch_ohlcv(symbol: str, period: str = "1y", interval: str = "1d") -> list[d
             progress=False,
         )
         if df.empty:
+            _set_cache(key, [], _EMPTY_TTL)
             return []
 
         # Flatten MultiIndex columns (yfinance >= 0.2.x)
@@ -77,7 +83,9 @@ def fetch_ohlcv(symbol: str, period: str = "1y", interval: str = "1d") -> list[d
         result = _df_to_bars(df)
         _set_cache(key, result, _ttl(interval))
         return result
-    except Exception:
+    except Exception as exc:
+        logger.warning("yfinance fetch failed for %s: %s", key, exc)
+        _set_cache(key, [], _EMPTY_TTL)
         return []
 
 

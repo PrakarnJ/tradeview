@@ -183,6 +183,12 @@ export async function fetchPreMarket(symbol: string): Promise<PreMarketData> {
   return res.data
 }
 
+export async function fetchPreMarketBatch(symbols: string[]): Promise<Record<string, PreMarketData>> {
+  if (!symbols.length) return {}
+  const res = await client.get('/api/premarket-batch', { params: { symbols: symbols.join(',') } })
+  return res.data.data
+}
+
 export interface AIAnalysisResult {
   recommendation: 'BUY' | 'SELL' | 'HOLD'
   confidence: 'HIGH' | 'MEDIUM' | 'LOW'

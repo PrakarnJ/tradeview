@@ -1,10 +1,12 @@
-import time
 from fastapi import APIRouter, Query, HTTPException
 import yfinance as yf
 
+from services.cache import TTLCache, MISS
+
 router = APIRouter()
 
-_cache: dict[str, tuple[float, dict | None]] = {}
+# Cached value may legitimately be None (no upcoming earnings) — use MISS.
+_cache = TTLCache(max_entries=512)
 _TTL = 3600  # 1 hour
 
 
@@ -55,9 +57,9 @@ def _parse_calendar(cal) -> dict | None:
 
 @router.get("/earnings")
 def get_earnings(symbol: str = Query(..., description="Ticker symbol")):
-    entry = _cache.get(symbol)
-    if entry and time.time() < entry[0]:
-        return {"symbol": symbol, "earnings": entry[1]}
+    cached = _cache.get(symbol, MISS)
+    if cached is not MISS:
+        return {"symbol": symbol, "earnings": cached}
 
     try:
         cal = yf.Ticker(symbol).calendar
@@ -65,5 +67,5 @@ def get_earnings(symbol: str = Query(..., description="Ticker symbol")):
         raise HTTPException(status_code=502, detail=f"yfinance error: {e}")
 
     result = _parse_calendar(cal)
-    _cache[symbol] = (time.time() + _TTL, result)
+    _cache.set(symbol, result, _TTL)
     return {"symbol": symbol, "earnings": result}

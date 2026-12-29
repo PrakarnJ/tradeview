@@ -1,12 +1,13 @@
 import re
-import time
 import datetime
 from fastapi import APIRouter, Query, HTTPException
 import yfinance as yf
 
+from services.cache import TTLCache, MISS
+
 router = APIRouter()
 
-_cache: dict[str, tuple[float, list]] = {}
+_cache = TTLCache(max_entries=512)
 _TTL = 300  # 5 minutes
 
 _BULLISH = {
@@ -84,9 +85,9 @@ def _parse_item(item: dict) -> dict | None:
 
 @router.get("/news")
 def get_news(symbol: str = Query(..., description="Ticker symbol")):
-    entry = _cache.get(symbol)
-    if entry and time.time() < entry[0]:
-        return {"symbol": symbol, "news": entry[1]}
+    cached = _cache.get(symbol, MISS)
+    if cached is not MISS:
+        return {"symbol": symbol, "news": cached}
 
     try:
         raw = yf.Ticker(symbol).news or []
@@ -94,5 +95,5 @@ def get_news(symbol: str = Query(..., description="Ticker symbol")):
         raise HTTPException(status_code=502, detail=f"yfinance error: {e}")
 
     news = [r for item in raw[:20] if (r := _parse_item(item))]
-    _cache[symbol] = (time.time() + _TTL, news)
+    _cache.set(symbol, news, _TTL)
     return {"symbol": symbol, "news": news}

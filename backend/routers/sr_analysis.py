@@ -2,12 +2,13 @@ import time
 
 from fastapi import APIRouter, HTTPException, Query
 
+from services.cache import TTLCache
 from services.indicators import compute_ema
 from services.yahoo import fetch_ohlcv
 
 router = APIRouter()
 
-_cache: dict[str, tuple[float, dict]] = {}
+_cache = TTLCache(max_entries=512)
 _TTL = 600  # 10-minute cache
 
 
@@ -227,9 +228,9 @@ def get_sr_analysis(
     interval: str = Query("1d"),
 ):
     key = f"{symbol.upper()}:{period}:{interval}"
-    entry = _cache.get(key)
-    if entry and time.time() < entry[0]:
-        return entry[1]
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
 
     sym = symbol.upper()
     bars = fetch_ohlcv(sym, period, interval)
@@ -257,5 +258,5 @@ def get_sr_analysis(
         **analysis,
         "generated_at": int(time.time()),
     }
-    _cache[key] = (time.time() + _TTL, result)
+    _cache.set(key, result, _TTL)
     return result

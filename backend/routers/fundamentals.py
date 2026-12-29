@@ -1,22 +1,20 @@
-import time
 from fastapi import APIRouter, Query, HTTPException
 import yfinance as yf
 
+from services.cache import TTLCache
+
 router = APIRouter()
 
-_cache: dict[str, tuple[float, dict]] = {}
+_cache = TTLCache(max_entries=512)
 _TTL = 3600  # 1 hour — fundamentals change slowly
 
 
 def _get(symbol: str) -> dict | None:
-    entry = _cache.get(symbol)
-    if entry and time.time() < entry[0]:
-        return entry[1]
-    return None
+    return _cache.get(symbol)
 
 
 def _set(symbol: str, data: dict) -> None:
-    _cache[symbol] = (time.time() + _TTL, data)
+    _cache.set(symbol, data, _TTL)
 
 
 def _pct(v) -> float | None:

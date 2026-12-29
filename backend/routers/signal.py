@@ -1,22 +1,21 @@
-import time
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, Query
 
+from services.cache import TTLCache
 from services.yahoo import fetch_ohlcv
 from services.indicators import compute_ema, compute_rsi, compute_macd
 
 router = APIRouter()
 
-_cache: dict[str, tuple[float, dict]] = {}
+_cache = TTLCache(max_entries=512)
 _CACHE_TTL = 300  # 5 minutes
 
 
 def _scan_symbol(symbol: str) -> dict:
-    now = time.time()
     cached = _cache.get(symbol)
-    if cached and now < cached[0]:
-        return cached[1]
+    if cached is not None:
+        return cached
 
     try:
         bars = fetch_ohlcv(symbol, "6mo", "1d")
@@ -50,7 +49,7 @@ def _scan_symbol(symbol: str) -> dict:
     except Exception:
         result = {"signal": "NEUTRAL", "strength": 0}
 
-    _cache[symbol] = (now + _CACHE_TTL, result)
+    _cache.set(symbol, result, _CACHE_TTL)
     return result
 
 

@@ -22,7 +22,8 @@ import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
-import { fetchPreMarket, type Quote, type PreMarketData } from '@/api/market'
+import { fetchPreMarketBatch, type Quote, type PreMarketData } from '@/api/market'
+import { getSessionState } from '@/lib/market'
 import { useStore, type Alert } from '@/store'
 import { cn } from '@/lib/utils'
 import { toast } from '@/hooks/useToast'
@@ -72,9 +73,10 @@ function checkAndFireAlerts(symbol: string, close: number) {
 
 // ── WebSocket hook ────────────────────────────────────────────────────────────
 
-function useQuoteSocket(symbols: string[]): { quotes: Record<string, Quote>; connected: boolean } {
+function useQuoteSocket(symbols: string[]): { quotes: Record<string, Quote>; connected: boolean; stale: boolean } {
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [connected, setConnected] = useState(false)
+  const [stale, setStale] = useState(false)
   const wsRef = useRef<WebSocket | null>(null)
   const symbolsRef = useRef(symbols)
 
@@ -105,10 +107,13 @@ function useQuoteSocket(symbols: string[]): { quotes: Record<string, Quote>; con
           const msg = JSON.parse(evt.data as string)
           if (msg.type === 'quotes') {
             const batch = msg.data as Record<string, Quote>
+            setStale(false)
             setQuotes((prev) => ({ ...prev, ...batch }))
             for (const [sym, q] of Object.entries(batch)) {
               checkAndFireAlerts(sym, q.close)
             }
+          } else if (msg.type === 'stale') {
+            setStale(true)
           }
         } catch {}
       }
@@ -134,7 +139,38 @@ function useQuoteSocket(symbols: string[]): { quotes: Record<string, Quote>; con
     }
   }, [])
 
-  return { quotes, connected }
+  return { quotes, connected, stale }
+}
+
+// ── Pre-market hook ───────────────────────────────────────────────────────────
+
+// One batched request for the whole watchlist, and only while the pre-market
+// session is actually open — polling per item around the clock exhausted the
+// backend's sync-endpoint threadpool for data that doesn't exist most of the day.
+function usePreMarketQuotes(symbols: string[]): Record<string, PreMarketData> {
+  const [preMarkets, setPreMarkets] = useState<Record<string, PreMarketData>>({})
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function tick() {
+      if (getSessionState() !== 'PRE') {
+        setPreMarkets((prev) => (Object.keys(prev).length ? {} : prev))
+        return
+      }
+      if (!symbols.length) return
+      try {
+        const data = await fetchPreMarketBatch(symbols)
+        if (!cancelled) setPreMarkets(data)
+      } catch {}
+    }
+
+    tick()
+    const id = setInterval(tick, 15_000)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [symbols])
+
+  return preMarkets
 }
 
 // ── WatchlistItem ─────────────────────────────────────────────────────────────
@@ -142,14 +178,13 @@ function useQuoteSocket(symbols: string[]): { quotes: Record<string, Quote>; con
 interface WatchlistItemProps {
   symbol: string
   quote: Quote | null
+  preMarket: PreMarketData | null
   isActive: boolean
   onSelect: () => void
   onRemove: () => void
 }
 
-function WatchlistItem({ symbol, quote, isActive, onSelect, onRemove }: WatchlistItemProps) {
-  const [preMarket, setPreMarket] = useState<PreMarketData | null>(null)
-
+function WatchlistItem({ symbol, quote, preMarket, isActive, onSelect, onRemove }: WatchlistItemProps) {
   const localRef = useRef<HTMLDivElement | null>(null)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: symbol })
   const setRefs = useCallback((el: HTMLDivElement | null) => {
@@ -189,15 +224,6 @@ function WatchlistItem({ symbol, quote, isActive, onSelect, onRemove }: Watchlis
       setPanelPos({ top: rect.top, left: rect.right + 6 })
     }
   }
-
-  // Premarket data — still fetched per-item on a REST interval
-  useEffect(() => {
-    fetchPreMarket(symbol).then((d) => { if (d.available) setPreMarket(d) }).catch(() => {})
-    const id = setInterval(() => {
-      fetchPreMarket(symbol).then((d) => setPreMarket(d.available ? d : null)).catch(() => {})
-    }, 15_000)
-    return () => clearInterval(id)
-  }, [symbol])
 
   useEffect(() => {
     if (isActive) localRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -254,7 +280,7 @@ function WatchlistItem({ symbol, quote, isActive, onSelect, onRemove }: Watchlis
             </span>
           )}
         </div>
-        {preMarket && preMarket.price != null && (
+        {preMarket && preMarket.available && preMarket.price != null && (
           <div className="flex items-center justify-between gap-1 mt-0.5">
             <span className="text-[9px] font-semibold text-amber-400 uppercase tracking-widest">PRE</span>
             <span className={cn(
@@ -386,7 +412,8 @@ function WatchlistItem({ symbol, quote, isActive, onSelect, onRemove }: Watchlis
 
 export default function Watchlist() {
   const { watchlist, activeSymbol, setSymbol, addToWatchlist, removeFromWatchlist, reorderWatchlist } = useStore()
-  const { quotes, connected } = useQuoteSocket(watchlist)
+  const { quotes, connected, stale } = useQuoteSocket(watchlist)
+  const preMarkets = usePreMarketQuotes(watchlist)
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -432,12 +459,14 @@ export default function Watchlist() {
                 <span
                   className={cn(
                     'w-1.5 h-1.5 rounded-full flex-shrink-0',
-                    connected ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40'
+                    !connected ? 'bg-muted-foreground/40'
+                    : stale ? 'bg-amber-400'
+                    : 'bg-emerald-500 animate-pulse'
                   )}
                 />
               </TooltipTrigger>
               <TooltipContent side="right">
-                {connected ? 'Live streaming' : 'Reconnecting…'}
+                {!connected ? 'Reconnecting…' : stale ? 'Data delayed — provider throttling' : 'Live streaming'}
               </TooltipContent>
             </Tooltip>
             <Tooltip>
@@ -484,6 +513,7 @@ export default function Watchlist() {
                     <WatchlistItem
                       symbol={symbol}
                       quote={quotes[symbol] ?? null}
+                      preMarket={preMarkets[symbol] ?? null}
                       isActive={symbol === activeSymbol}
                       onSelect={() => setSymbol(symbol)}
                       onRemove={() => removeFromWatchlist(symbol)}

@@ -207,27 +207,27 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
 
   // RSI sub-chart lifecycle
   useEffect(() => {
-    if (hasRsi && rsiContainerRef.current && !rsiChartRef.current) {
-      const chart = createChart(rsiContainerRef.current, {
-        ...BASE_CHART_OPTIONS,
-        width: rsiContainerRef.current.clientWidth,
-        height: 96,
-        timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
-        rightPriceScale: { ...BASE_CHART_OPTIONS.rightPriceScale, scaleMargins: { top: 0.1, bottom: 0.1 } },
-      })
-      const rsiSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.rsi, lineWidth: 2 })
-      rsiSeries.createPriceLine({ price: 70, color: 'rgba(239,68,68,0.7)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OB' })
-      rsiSeries.createPriceLine({ price: 50, color: 'rgba(100,116,139,0.4)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' })
-      rsiSeries.createPriceLine({ price: 30, color: 'rgba(34,197,94,0.7)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OS' })
-      rsiSeriesRef.current = rsiSeries
-      rsiChartRef.current = chart
-      const ro = new ResizeObserver(() => {
-        if (rsiContainerRef.current) chart.applyOptions({ width: rsiContainerRef.current.clientWidth })
-      })
-      rsiContainerRef.current && ro.observe(rsiContainerRef.current)
-    }
-    if (!hasRsi && rsiChartRef.current) {
-      rsiChartRef.current.remove()
+    if (!hasRsi || !rsiContainerRef.current) return
+    const chart = createChart(rsiContainerRef.current, {
+      ...BASE_CHART_OPTIONS,
+      width: rsiContainerRef.current.clientWidth,
+      height: 96,
+      timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
+      rightPriceScale: { ...BASE_CHART_OPTIONS.rightPriceScale, scaleMargins: { top: 0.1, bottom: 0.1 } },
+    })
+    const rsiSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.rsi, lineWidth: 2 })
+    rsiSeries.createPriceLine({ price: 70, color: 'rgba(239,68,68,0.7)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OB' })
+    rsiSeries.createPriceLine({ price: 50, color: 'rgba(100,116,139,0.4)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' })
+    rsiSeries.createPriceLine({ price: 30, color: 'rgba(34,197,94,0.7)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OS' })
+    rsiSeriesRef.current = rsiSeries
+    rsiChartRef.current = chart
+    const ro = new ResizeObserver(() => {
+      if (rsiContainerRef.current) chart.applyOptions({ width: rsiContainerRef.current.clientWidth })
+    })
+    ro.observe(rsiContainerRef.current)
+    return () => {
+      ro.disconnect()
+      chart.remove()
       rsiChartRef.current = null
       rsiSeriesRef.current = null
     }
@@ -235,26 +235,26 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
 
   // MACD sub-chart lifecycle
   useEffect(() => {
-    if (hasMacd && macdContainerRef.current && !macdChartRef.current) {
-      const chart = createChart(macdContainerRef.current, {
-        ...BASE_CHART_OPTIONS,
-        width: macdContainerRef.current.clientWidth,
-        height: 112,
-        timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
-      })
-      macdSeriesRefs.current.macd = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.macd, lineWidth: 2 })
-      macdSeriesRefs.current.signal = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.macdSignal, lineWidth: 2 })
-      const hist = chart.addSeries(HistogramSeries, { color: INDICATOR_COLORS.macdHistPos })
-      hist.createPriceLine({ price: 0, color: 'rgba(100,116,139,0.5)', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' })
-      macdSeriesRefs.current.hist = hist
-      macdChartRef.current = chart
-      const ro = new ResizeObserver(() => {
-        if (macdContainerRef.current) chart.applyOptions({ width: macdContainerRef.current.clientWidth })
-      })
-      macdContainerRef.current && ro.observe(macdContainerRef.current)
-    }
-    if (!hasMacd && macdChartRef.current) {
-      macdChartRef.current.remove()
+    if (!hasMacd || !macdContainerRef.current) return
+    const chart = createChart(macdContainerRef.current, {
+      ...BASE_CHART_OPTIONS,
+      width: macdContainerRef.current.clientWidth,
+      height: 112,
+      timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
+    })
+    macdSeriesRefs.current.macd = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.macd, lineWidth: 2 })
+    macdSeriesRefs.current.signal = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.macdSignal, lineWidth: 2 })
+    const hist = chart.addSeries(HistogramSeries, { color: INDICATOR_COLORS.macdHistPos })
+    hist.createPriceLine({ price: 0, color: 'rgba(100,116,139,0.5)', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' })
+    macdSeriesRefs.current.hist = hist
+    macdChartRef.current = chart
+    const ro = new ResizeObserver(() => {
+      if (macdContainerRef.current) chart.applyOptions({ width: macdContainerRef.current.clientWidth })
+    })
+    ro.observe(macdContainerRef.current)
+    return () => {
+      ro.disconnect()
+      chart.remove()
       macdChartRef.current = null
       macdSeriesRefs.current = { macd: null, signal: null, hist: null }
     }
@@ -262,27 +262,27 @@ export default function Chart({ compareSymbol, onCompareError }: ChartProps) {
 
   // StochRSI sub-chart lifecycle
   useEffect(() => {
-    if (hasStochRsi && stochrsiContainerRef.current && !stochrsiChartRef.current) {
-      const chart = createChart(stochrsiContainerRef.current, {
-        ...BASE_CHART_OPTIONS,
-        width: stochrsiContainerRef.current.clientWidth,
-        height: 96,
-        timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
-        rightPriceScale: { ...BASE_CHART_OPTIONS.rightPriceScale, scaleMargins: { top: 0.1, bottom: 0.1 } },
-      })
-      const kSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.stochRsiK, lineWidth: 2 })
-      const dSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.stochRsiD, lineWidth: 1 })
-      kSeries.createPriceLine({ price: 80, color: 'rgba(239,68,68,0.6)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OB' })
-      kSeries.createPriceLine({ price: 20, color: 'rgba(34,197,94,0.6)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OS' })
-      stochRsiSeriesRefs.current = { k: kSeries, d: dSeries }
-      stochrsiChartRef.current = chart
-      const ro = new ResizeObserver(() => {
-        if (stochrsiContainerRef.current) chart.applyOptions({ width: stochrsiContainerRef.current.clientWidth })
-      })
-      stochrsiContainerRef.current && ro.observe(stochrsiContainerRef.current)
-    }
-    if (!hasStochRsi && stochrsiChartRef.current) {
-      stochrsiChartRef.current.remove()
+    if (!hasStochRsi || !stochrsiContainerRef.current) return
+    const chart = createChart(stochrsiContainerRef.current, {
+      ...BASE_CHART_OPTIONS,
+      width: stochrsiContainerRef.current.clientWidth,
+      height: 96,
+      timeScale: { ...BASE_CHART_OPTIONS.timeScale, visible: false },
+      rightPriceScale: { ...BASE_CHART_OPTIONS.rightPriceScale, scaleMargins: { top: 0.1, bottom: 0.1 } },
+    })
+    const kSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.stochRsiK, lineWidth: 2 })
+    const dSeries = chart.addSeries(LineSeries, { color: INDICATOR_COLORS.stochRsiD, lineWidth: 1 })
+    kSeries.createPriceLine({ price: 80, color: 'rgba(239,68,68,0.6)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OB' })
+    kSeries.createPriceLine({ price: 20, color: 'rgba(34,197,94,0.6)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: 'OS' })
+    stochRsiSeriesRefs.current = { k: kSeries, d: dSeries }
+    stochrsiChartRef.current = chart
+    const ro = new ResizeObserver(() => {
+      if (stochrsiContainerRef.current) chart.applyOptions({ width: stochrsiContainerRef.current.clientWidth })
+    })
+    ro.observe(stochrsiContainerRef.current)
+    return () => {
+      ro.disconnect()
+      chart.remove()
       stochrsiChartRef.current = null
       stochRsiSeriesRefs.current = { k: null, d: null }
     }
